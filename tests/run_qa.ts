@@ -10,13 +10,17 @@ import { audioManager } from '../bot/lib/audioManager.js';
 import { commandRegistry } from '../bot/lib/commandRegistry.js';
 import { db } from '../bot/lib/database.js';
 import { isSafePublicHttpUrl } from '../bot/lib/mediaDownloader.js';
+import { menuMediaManager } from '../bot/lib/menuMediaManager.js';
+import { generateGoogleFlowVeoVideo, getOrRenderMenuMotionVideo } from '../bot/lib/menuMotionEngine.js';
 import { menuStateManager } from '../bot/lib/menuStateManager.js';
+import { sessionManager } from '../bot/lib/sessionManager.js';
 import {
   DOWNLOAD_SOURCES,
   MIN_MATCH_CONFIDENCE,
   computeMatchConfidence,
   verifyMagicBytes,
 } from '../bot/lib/smartDownloadEngine.js';
+import { updateNotifier } from '../bot/lib/updateNotifier.js';
 import {
   buildEliteDmFooter,
   formatEatDateTime,
@@ -841,6 +845,112 @@ async function main(): Promise<void> {
       assert.match(once, /Lead Architect & Dev:/);
       const twice = withEliteDmFooter(once, { ownerName: 'GEORGE BUSH' }, 'compact');
       assert.equal(once, twice, 'withEliteDmFooter must not duplicate an existing architectural footer');
+    });
+
+    await runTest('15. Falling-XMD Menu Motion Engine (.mp4), /media/videos Security, & Instant Paired DM Update Notifier', async () => {
+      const firstBanner = menuMediaManager.listImages()[0];
+      assert.ok(firstBanner, 'Expected at least 1 attached display banner');
+
+      const rendered = await getOrRenderMenuMotionVideo(firstBanner, 0);
+      assert.ok(rendered, 'Expected FFmpeg Flow motion renderer to produce MP4');
+      assert.equal(rendered.mimeType, 'video/mp4');
+      assert.ok(rendered.buffer.byteLength > 4096, 'Rendered MP4 must exceed 4096 bytes');
+      assert.equal(rendered.buffer.subarray(4, 8).toString('ascii'), 'ftyp', 'Rendered MP4 must start with ISO ftyp box');
+
+      // .menu must attach rendered motion MP4 (gifPlayback) alongside banner & audio track
+      const menuResult = await executeCommandText({
+        rawText: '.menu',
+        sender: '254768832979',
+        senderName: 'GEORGE BUSH',
+        chatJid: '254768832979@s.whatsapp.net',
+        isOwner: true,
+        isAdmin: true,
+        isGroup: false,
+        source: 'console',
+      });
+      assert.ok(menuResult?.videoBuffer && menuResult.videoBuffer.byteLength > 4096, '.menu must return animated motion MP4 buffer');
+      assert.equal(menuResult.videoMime, 'video/mp4');
+      assert.equal(menuResult.gifPlayback, true);
+      assert.ok(typeof menuResult.metadata?.motionVideoUrl === 'string' && menuResult.metadata.motionVideoUrl.includes('/media/videos/'));
+
+      // Verify /media/videos HTTP serving and traversal rejection
+      const videoRes = await fetch(`${baseUrl}${rendered.url}`);
+      assert.equal(videoRes.status, 200);
+      const travVideoRes = await fetch(`${baseUrl}/media/videos/..%2F..%2Fpackage.json`);
+      assert.equal(travVideoRes.status, 404);
+
+      // Verify Google Veo missing-API-key honesty when GEMINI_API_KEY is absent
+      const key = process.env.GEMINI_API_KEY;
+      if (!key || key === 'MY_GEMINI_API_KEY') {
+        const veoRes = await generateGoogleFlowVeoVideo(firstBanner);
+        assert.equal(veoRes.ok, false);
+        assert.equal(veoRes.status, 'missing_api_key');
+      }
+
+      // Verify RBAC and real paired DM dispatch via updateNotifier
+      const unauthNotify = await fetch(`${baseUrl}/api/updates/notify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: 'Test', summary: 'Should block unauthenticated' }),
+      });
+      assert.equal(unauthNotify.status, 401);
+
+      const deliveredMessages: Array<{ jid: string; text: string }> = [];
+      updateNotifier.registerPairedSessionProvider(() => [
+        {
+          phone: '254768832979',
+          label: 'QA Paired Phone',
+          status: 'connected',
+          connectedJid: '254768832979@s.whatsapp.net',
+          socket: {
+            sendMessage: async (jid: string, payload: { text?: string }) => {
+              deliveredMessages.push({ jid, text: payload.text || '' });
+              return undefined as never;
+            },
+          } as never,
+        },
+      ]);
+
+      try {
+        const notifyRes = await fetch(`${baseUrl}/api/updates/notify`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({
+            category: 'QA Live Update',
+            title: 'BWD-XMD Flow Animation Live',
+            summary: 'Every display photo animates independently with falling XMD crest.',
+          }),
+        });
+        assert.equal(notifyRes.status, 200);
+        const notifyData = (await notifyRes.json()) as {
+          notification: { sentCount: number; totalPaired: number };
+        };
+        assert.equal(notifyData.notification.sentCount, 1);
+        assert.equal(deliveredMessages.length, 1);
+        assert.equal(deliveredMessages[0].jid, '254768832979@s.whatsapp.net');
+        assert.match(deliveredMessages[0].text, /LIVE UPDATE ALERT/);
+        assert.match(deliveredMessages[0].text, /BWD-XMD Flow Animation Live/);
+
+        const historyRes = await fetch(`${baseUrl}/api/updates/notifications`, {
+          headers: { Authorization: `Bearer ${adminToken}` },
+        });
+        assert.equal(historyRes.status, 200);
+        const histBody = (await historyRes.json()) as { notifications: Array<{ title: string }> };
+        assert.ok(histBody.notifications.some((n) => n.title === 'BWD-XMD Flow Animation Live'));
+      } finally {
+        updateNotifier.registerPairedSessionProvider(() =>
+          sessionManager.listSessions().map((s) => ({
+            phone: s.phone,
+            label: s.label,
+            status: s.status,
+            connectedJid: s.connectedJid,
+            socket: sessionManager.getSocket(s.phone),
+          }))
+        );
+      }
     });
   } finally {
     if (typeof server.closeAllConnections === 'function') {

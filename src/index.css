@@ -34,6 +34,111 @@
   }
 }
 
+@keyframes bwdFlowDriftA {
+  0% {
+    transform: scale(1.02) translate3d(-1.2%, 0.6%, 0);
+  }
+  35% {
+    transform: scale(1.09) translate3d(1.4%, -1.2%, 0);
+  }
+  70% {
+    transform: scale(1.06) translate3d(0.4%, 1.1%, 0);
+  }
+  100% {
+    transform: scale(1.02) translate3d(-1.2%, 0.6%, 0);
+  }
+}
+
+@keyframes bwdFlowDriftB {
+  0% {
+    transform: scale(1.08) translate3d(1.3%, -0.8%, 0);
+  }
+  40% {
+    transform: scale(1.01) translate3d(-1.6%, 0.9%, 0);
+  }
+  75% {
+    transform: scale(1.06) translate3d(-0.4%, -1.1%, 0);
+  }
+  100% {
+    transform: scale(1.08) translate3d(1.3%, -0.8%, 0);
+  }
+}
+
+@keyframes bwdFlowDriftC {
+  0% {
+    transform: scale(1.03) translate3d(0, 1.4%, 0);
+  }
+  45% {
+    transform: scale(1.1) translate3d(-1.1%, -1.4%, 0);
+  }
+  80% {
+    transform: scale(1.04) translate3d(1.2%, -0.3%, 0);
+  }
+  100% {
+    transform: scale(1.03) translate3d(0, 1.4%, 0);
+  }
+}
+
+@keyframes bwdHeavenDrop {
+  0% {
+    transform: translate3d(0, -260%, 0) scale(0.84);
+    opacity: 0;
+  }
+  16% {
+    opacity: 1;
+  }
+  56% {
+    transform: translate3d(0, 0%, 0) scale(1.03);
+    opacity: 1;
+  }
+  68% {
+    transform: translate3d(0, -18%, 0) scale(0.98);
+  }
+  80% {
+    transform: translate3d(0, 0%, 0) scale(1.01);
+  }
+  89% {
+    transform: translate3d(0, -6%, 0) scale(1);
+  }
+  100% {
+    transform: translate3d(0, 0%, 0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes bwdHeavenRay {
+  0% {
+    transform: scaleY(0.05);
+    opacity: 0;
+  }
+  20% {
+    opacity: 0.75;
+  }
+  62% {
+    transform: scaleY(1);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scaleY(1);
+    opacity: 0;
+  }
+}
+
+@keyframes bwdGroundRipple {
+  0%, 50% {
+    transform: scaleX(0.15);
+    opacity: 0;
+  }
+  58% {
+    transform: scaleX(0.45);
+    opacity: 0.9;
+  }
+  100% {
+    transform: scaleX(1.35);
+    opacity: 0;
+  }
+}
+
 @keyframes bwdFloatCard {
   0%, 100% {
     transform: translate3d(0, 0, 0);
@@ -74,6 +179,38 @@
   will-change: transform;
 }
 
+.animate-bwd-flow-a {
+  animation: bwdFlowDriftA 13s cubic-bezier(0.37, 0, 0.63, 1) infinite;
+  will-change: transform;
+}
+
+.animate-bwd-flow-b {
+  animation: bwdFlowDriftB 15s cubic-bezier(0.42, 0, 0.58, 1) infinite;
+  will-change: transform;
+}
+
+.animate-bwd-flow-c {
+  animation: bwdFlowDriftC 17s cubic-bezier(0.33, 0, 0.67, 1) infinite;
+  will-change: transform;
+}
+
+.animate-bwd-heaven-drop {
+  animation: bwdHeavenDrop 2.1s cubic-bezier(0.22, 1, 0.36, 1) 1 forwards;
+  will-change: transform, opacity;
+}
+
+.animate-bwd-heaven-ray {
+  transform-origin: top center;
+  animation: bwdHeavenRay 2.1s ease-out 1 forwards;
+  will-change: transform, opacity;
+}
+
+.animate-bwd-ground-ripple {
+  transform-origin: center center;
+  animation: bwdGroundRipple 2.1s ease-out 1 forwards;
+  will-change: transform, opacity;
+}
+
 .animate-bwd-float {
   animation: bwdFloatCard 6s ease-in-out infinite;
   will-change: transform;
@@ -98,6 +235,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .animate-bwd-kenburns,
+  .animate-bwd-flow-a,
+  .animate-bwd-flow-b,
+  .animate-bwd-flow-c,
+  .animate-bwd-heaven-drop,
+  .animate-bwd-heaven-ray,
+  .animate-bwd-ground-ripple,
   .animate-bwd-float,
   .animate-bwd-scan,
   .animate-bwd-marquee {

@@ -90,6 +90,13 @@ const PROJECT_IMAGE_MAP: Record<string, string> = {
   cloud: projCloudImg,
 };
 
+function getFlowMotionClass(index: number): string {
+  const mod = Math.abs(index) % 3;
+  if (mod === 0) return 'animate-bwd-flow-a';
+  if (mod === 1) return 'animate-bwd-flow-b';
+  return 'animate-bwd-flow-c';
+}
+
 export const PublicSiteView: React.FC<Props> = ({
   activePage,
   onNavigatePage,
@@ -373,9 +380,31 @@ export const PublicSiteView: React.FC<Props> = ({
                         alt={currentStageSlide.title}
                         referrerPolicy="no-referrer"
                         onError={() => markImageBroken(currentStageSlide.url)}
-                        className="w-full h-full object-cover animate-bwd-kenburns"
+                        className={`w-full h-full object-cover ${getFlowMotionClass(stageIndex)}`}
                       />
                     )}
+
+                    {/* Heaven-to-Ground XMD Crest Drop Choreography */}
+                    <div
+                      key={`crest-${currentStageSlide.id}-${stageIndex}`}
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end pb-20 sm:pb-24 overflow-hidden"
+                    >
+                      <div className="absolute top-0 bottom-20 w-5 bg-gradient-to-b from-[#00E5FF]/45 via-[#FACC15]/25 to-transparent blur-sm animate-bwd-heaven-ray" />
+                      <div className="relative flex flex-col items-center animate-bwd-heaven-drop">
+                        <div className="px-4 py-1.5 rounded-lg border border-[#00E5FF]/70 bg-[#050510]/85 backdrop-blur-sm text-center">
+                          <div className="mx-auto mb-1 h-0.5 w-10 bg-amber-300" />
+                          <span className="block font-display font-bold text-lg tracking-[0.22em] text-white leading-none">
+                            XMD
+                          </span>
+                          <span className="block font-mono text-[9px] tracking-[0.18em] text-[#00E5FF] mt-0.5">
+                            BWD-XMD V4 FLOW
+                          </span>
+                        </div>
+                      </div>
+                      <div className="w-36 h-0.5 bg-gradient-to-r from-transparent via-[#00E5FF] to-transparent animate-bwd-ground-ripple" />
+                    </div>
+
                     {/* Subtle animated optical scan pass + contrast scrim */}
                     <div
                       aria-hidden="true"
@@ -536,8 +565,11 @@ export const PublicSiteView: React.FC<Props> = ({
                               alt={photo.title}
                               referrerPolicy="no-referrer"
                               onError={() => markImageBroken(photo.url)}
-                              className="w-full h-full object-cover animate-bwd-kenburns"
-                              style={{ animationDelay: `${(realIdx % 5) * -2.2}s` }}
+                              className={`w-full h-full object-cover ${getFlowMotionClass(realIdx)}`}
+                              style={{
+                                animationDuration: `${11 + (realIdx % 5) * 1.6}s`,
+                                animationDelay: `${(realIdx % 6) * -2.1}s`,
+                              }}
                             />
                           )}
                           <div
@@ -582,8 +614,11 @@ export const PublicSiteView: React.FC<Props> = ({
                             alt={photo.title}
                             referrerPolicy="no-referrer"
                             onError={() => markImageBroken(photo.url)}
-                            className="w-full h-full object-cover animate-bwd-kenburns group-hover:scale-105 transition-transform duration-300"
-                            style={{ animationDelay: `${(idx % 6) * -1.8}s` }}
+                            className={`w-full h-full object-cover ${getFlowMotionClass(idx)} group-hover:scale-105 transition-transform duration-300`}
+                            style={{
+                              animationDuration: `${11 + (idx % 5) * 1.8}s`,
+                              animationDelay: `${(idx % 7) * -1.9}s`,
+                            }}
                           />
                         )}
                       </div>
@@ -1063,8 +1098,8 @@ export const PublicSiteView: React.FC<Props> = ({
                       src={PROJECT_IMAGE_MAP[proj.imageKey] || projAutomationImg}
                       alt={proj.title}
                       referrerPolicy="no-referrer"
-                      className="w-full h-full object-cover animate-bwd-kenburns group-hover:scale-105 transition-transform duration-500"
-                      style={{ animationDelay: `${idx * -3}s` }}
+                      className={`w-full h-full object-cover ${getFlowMotionClass(idx)} group-hover:scale-105 transition-transform duration-500`}
+                      style={{ animationDelay: `${idx * -3.1}s` }}
                     />
                     <div
                       aria-hidden="true"
@@ -1283,7 +1318,7 @@ export const PublicSiteView: React.FC<Props> = ({
                 src={activeLightboxSlide.url}
                 alt={activeLightboxSlide.title}
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-contain animate-bwd-kenburns"
+                className={`w-full h-full object-contain ${getFlowMotionClass(lightboxIndex)}`}
               />
               <button
                 type="button"

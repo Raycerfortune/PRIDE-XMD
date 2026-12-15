@@ -336,26 +336,33 @@ export const SettingsView: React.FC<Props> = ({ authToken, settings, logs, onRef
               { key: 'antiSpamEnabled', label: 'Anti-Spam' },
               { key: 'antiFloodEnabled', label: 'Anti-Flood' },
               { key: 'antiCallEnabled', label: 'Anti-Call (VoIP)' },
+              { key: 'instantUpdateNotifyEnabled', label: 'Instant DM Updates' },
               { key: 'quietHoursEnabled', label: 'Quiet Hours' },
               { key: 'welcomeEnabled', label: 'Group Welcome' },
               { key: 'goodbyeEnabled', label: 'Group Goodbye' },
               { key: 'maintenanceMode', label: 'Maintenance' },
             ] as const
-          ).map((toggle) => (
-            <button
-              key={toggle.key}
-              type="button"
-              onClick={() => setForm({ ...form, [toggle.key]: !form[toggle.key] })}
-              className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
-                form[toggle.key] ? 'border-[#00E5FF]/50 bg-[#00E5FF]/10' : 'border-white/10 bg-[#050510]'
-              }`}
-            >
-              <span className="block text-xs text-white font-medium">{toggle.label}</span>
-              <span className={`text-[11px] ${form[toggle.key] ? 'text-[#39FF14]' : 'text-[#C0C0C0]/60'}`}>
-                {form[toggle.key] ? 'Enabled' : 'Disabled'}
-              </span>
-            </button>
-          ))}
+          ).map((toggle) => {
+            const isEnabled =
+              toggle.key === 'instantUpdateNotifyEnabled'
+                ? form.instantUpdateNotifyEnabled !== false
+                : Boolean(form[toggle.key]);
+            return (
+              <button
+                key={toggle.key}
+                type="button"
+                onClick={() => setForm({ ...form, [toggle.key]: !isEnabled })}
+                className={`p-3 rounded-lg border text-left transition-colors cursor-pointer ${
+                  isEnabled ? 'border-[#00E5FF]/50 bg-[#00E5FF]/10' : 'border-white/10 bg-[#050510]'
+                }`}
+              >
+                <span className="block text-xs text-white font-medium">{toggle.label}</span>
+                <span className={`text-[11px] ${isEnabled ? 'text-[#39FF14]' : 'text-[#C0C0C0]/60'}`}>
+                  {isEnabled ? 'Enabled' : 'Disabled'}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </form>
 

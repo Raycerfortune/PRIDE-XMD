@@ -506,6 +506,7 @@ export function getDefaultSettings(): BotSettings {
     antiDeleteRetentionDays: 7,
     antiDeleteEncryptAtRest: true,
     antiCallEnabled: false,
+    instantUpdateNotifyEnabled: true,
     welcomeEnabled: true,
     goodbyeEnabled: true,
     quietHoursEnabled: false,

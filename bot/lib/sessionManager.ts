@@ -21,6 +21,7 @@ import {
 import type { PairingSessionRecord } from '../types.js';
 import { db, deleteSessionDir, resolveSessionDir } from './database.js';
 import { createId, formatPairingCode, normalizePhoneNumber } from './utilities.js';
+import { updateNotifier } from './updateNotifier.js';
 import { welcomeService } from './welcomeService.js';
 
 const silentLogger = pino({ level: 'silent' });
@@ -51,6 +52,15 @@ class WhatsAppSessionManager extends EventEmitter {
       reconnect: (phone) => this.reconnectAllOrSingle(phone),
       getActiveSocketCount: () => this.getActiveSocketCount(),
     });
+    updateNotifier.registerPairedSessionProvider(() =>
+      this.listSessions().map((s) => ({
+        phone: s.phone,
+        label: s.label,
+        status: s.status,
+        connectedJid: s.connectedJid,
+        socket: this.getSocket(s.phone),
+      }))
+    );
     this.startKeepAliveWatchdog();
   }
 

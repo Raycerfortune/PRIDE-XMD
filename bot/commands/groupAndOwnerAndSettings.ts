@@ -1,5 +1,6 @@
 import { commandRegistry } from '../lib/commandRegistry.js';
 import { db } from '../lib/database.js';
+import { updateNotifier } from '../lib/updateNotifier.js';
 import type { BotCommand } from '../types.js';
 
 export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
@@ -449,6 +450,13 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
       const s = db.getSettings();
       if (ctx.invokedAlias === 'back') {
         db.updateSettings({ awayModeEnabled: false });
+        void updateNotifier.notifyUpdate({
+          category: 'Away Assistant',
+          title: 'Personal Away Assistant Stopped (.back)',
+          summary: `${s.ownerName} is back online; auto-away replies paused.`,
+          actor: ctx.senderName,
+          source: 'command',
+        });
         return {
           text: [
             `◈ *WELCOME BACK, ${s.ownerName} (BUSH)*`,
@@ -461,6 +469,13 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
       const sub = (ctx.args[0] || '').toLowerCase();
       if (!sub || sub === 'on') {
         const updated = db.updateSettings({ awayModeEnabled: true, aiBrainEnabled: true });
+        void updateNotifier.notifyUpdate({
+          category: 'Away Assistant',
+          title: 'Personal Away Assistant Activated (.away)',
+          summary: `Away reply mode: ${(updated.awayReplyMode || 'both').toUpperCase()}`,
+          actor: ctx.senderName,
+          source: 'command',
+        });
         return {
           text: [
             `◈ *PERSONAL ASSISTANT ACTIVE — OWNER: ${updated.ownerName} (BUSH)*`,
@@ -473,12 +488,26 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
       }
       if (sub === 'off') {
         db.updateSettings({ awayModeEnabled: false });
+        void updateNotifier.notifyUpdate({
+          category: 'Away Assistant',
+          title: 'Personal Away Assistant Disabled (.away off)',
+          summary: 'Auto-away replies paused.',
+          actor: ctx.senderName,
+          source: 'command',
+        });
         return {
           text: `◈ *PERSONAL AWAY ASSISTANT STOPPED*\nAuto-answering is now *OFF* until you run ${ctx.prefix}away again.`,
         };
       }
       if (sub === 'text' || sub === 'voice' || sub === 'both') {
         const updated = db.updateSettings({ awayModeEnabled: true, aiBrainEnabled: true, awayReplyMode: sub });
+        void updateNotifier.notifyUpdate({
+          category: 'Away Assistant',
+          title: `Away Reply Mode Updated -> ${sub.toUpperCase()}`,
+          summary: `Personal Away Assistant active in ${sub.toUpperCase()} mode.`,
+          actor: ctx.senderName,
+          source: 'command',
+        });
         return {
           text: `◈ *AWAY ASSISTANT MODE UPDATED*\nReply mode set to *${sub.toUpperCase()}* (Away Mode: *${updated.awayModeEnabled ? 'ON' : 'OFF'}*).`,
         };
@@ -519,6 +548,13 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
         return { text: `Usage: ${ctx.prefix}setprefix <1-2 char symbol>`, isError: true };
       }
       db.updateSettings({ prefix: next });
+      void updateNotifier.notifyUpdate({
+        category: 'Bot Configuration',
+        title: `Command Prefix Updated -> "${next}"`,
+        summary: `Active command prefix changed to "${next}".`,
+        actor: ctx.senderName,
+        source: 'command',
+      });
       return { text: `◈ *PREFIX UPDATED*\nActive prefix is now "${next}".` };
     },
   },
@@ -535,6 +571,13 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
         return { text: `Usage: ${ctx.prefix}setmode <public|private>`, isError: true };
       }
       db.updateSettings({ mode: next });
+      void updateNotifier.notifyUpdate({
+        category: 'Bot Configuration',
+        title: `Bot Access Mode -> ${next.toUpperCase()}`,
+        summary: `Bot runtime switched to ${next.toUpperCase()} access mode.`,
+        actor: ctx.senderName,
+        source: 'command',
+      });
       return { text: `◈ *BOT MODE UPDATED*\nMode set to *${next.toUpperCase()}*.` };
     },
   },
@@ -762,6 +805,13 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
       }
       const next = flag === 'on';
       db.updateSettings({ antiDeleteEnabled: next });
+      void updateNotifier.notifyUpdate({
+        category: 'Security & Recovery',
+        title: `Anti-Delete Guard -> ${next ? 'ON' : 'OFF'}`,
+        summary: `Anti-delete DM/chat recovery toggled ${next ? 'ON' : 'OFF'}.`,
+        actor: ctx.senderName,
+        source: 'command',
+      });
       return { text: `◈ *ANTI-DELETE GUARD*\nAnti-delete alerts are now *${next ? 'ON' : 'OFF'}*.` };
     },
   },

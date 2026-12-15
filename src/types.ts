@@ -167,6 +167,7 @@ export interface BotSettings {
   antiDeleteRetentionDays?: number;
   antiDeleteEncryptAtRest?: boolean;
   antiCallEnabled: boolean;
+  instantUpdateNotifyEnabled?: boolean;
   welcomeEnabled: boolean;
   goodbyeEnabled: boolean;
   quietHoursEnabled: boolean;
@@ -518,3 +519,20 @@ export interface SecurityPayload {
   securityCriticalCommands: string[];
   auditLogs: AuditLogEntry[];
 }
+
+export interface UpdateNotificationEventView {
+  id: string;
+  category: string;
+  title: string;
+  summary: string;
+  actor: string;
+  source: 'cms' | 'settings' | 'command' | 'system';
+  timestamp: number;
+  eatTime: string;
+  dmEnabled: boolean;
+  totalPaired: number;
+  sentCount: number;
+  offlineCount: number;
+  failedCount: number;
+}
+

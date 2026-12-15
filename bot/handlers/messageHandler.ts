@@ -584,6 +584,8 @@ export async function handleIncomingWhatsAppMessage(
         const videoName =
           typeof result.metadata?.fileName === 'string' ? result.metadata.fileName : 'bwd_xmd_video.mp4';
         const videoMime = result.videoMime || 'video/mp4';
+        const splitCaption = replyText.length > 980;
+        const videoCaption = splitCaption ? `⚡ *${settings.botName}* · ${settings.slogan}` : replyText;
         if (result.videoBuffer.byteLength > 16 * 1024 * 1024) {
           await sock.sendMessage(
             remoteJid,
@@ -591,10 +593,13 @@ export async function handleIncomingWhatsAppMessage(
               document: result.videoBuffer,
               mimetype: videoMime,
               fileName: videoName,
-              caption: replyText,
+              caption: videoCaption,
             },
             { quoted: m }
           );
+          if (splitCaption) {
+            await sock.sendMessage(remoteJid, { text: replyText }, { quoted: m });
+          }
         } else {
           try {
             await sock.sendMessage(
@@ -602,11 +607,14 @@ export async function handleIncomingWhatsAppMessage(
               {
                 video: result.videoBuffer,
                 mimetype: videoMime,
-                caption: replyText,
+                caption: videoCaption,
                 ...(result.gifPlayback ? { gifPlayback: true } : {}),
               },
               { quoted: m }
             );
+            if (splitCaption) {
+              await sock.sendMessage(remoteJid, { text: replyText }, { quoted: m });
+            }
           } catch {
             await sock.sendMessage(
               remoteJid,
@@ -614,10 +622,13 @@ export async function handleIncomingWhatsAppMessage(
                 document: result.videoBuffer,
                 mimetype: videoMime,
                 fileName: videoName,
-                caption: replyText,
+                caption: videoCaption,
               },
               { quoted: m }
             );
+            if (splitCaption) {
+              await sock.sendMessage(remoteJid, { text: replyText }, { quoted: m });
+            }
           }
         }
       } else if (dmRecipientDpUrl) {

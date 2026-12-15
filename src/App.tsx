@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { X } from 'lucide-react';
 import { AuthPanel } from './components/AuthPanel';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { BootScannerOverlay } from './components/BootScannerOverlay';
@@ -18,6 +19,7 @@ import type {
   MenuImageAsset,
   PairingSession,
   PublicSitePayload,
+  UpdateNotificationEventView,
   VideoAsset,
   WarningsSummary,
 } from './types';
@@ -59,6 +61,7 @@ export default function App() {
   const [commandAudioEnabled, setCommandAudioEnabled] = useState(true);
   const [settings, setSettings] = useState<BotSettings | null>(null);
   const [logs, setLogs] = useState<BotLogEntry[]>([]);
+  const [liveToast, setLiveToast] = useState<UpdateNotificationEventView | null>(null);
 
   const navigatePortal = useCallback((next: ActivePortal, subPage?: PublicPageId) => {
     setPortal(next);
@@ -185,6 +188,27 @@ export default function App() {
     return () => evtSource.close();
   }, [auth?.token]);
 
+  // Public real-time SSE stream for instant platform updates across web preview & site
+  useEffect(() => {
+    const pubSource = new EventSource('/api/public/events');
+    let hideTimer: number | undefined;
+    pubSource.addEventListener('site_update', (event) => {
+      try {
+        const update = JSON.parse(event.data) as UpdateNotificationEventView;
+        setLiveToast(update);
+        void loadAll();
+        if (hideTimer) window.clearTimeout(hideTimer);
+        hideTimer = window.setTimeout(() => setLiveToast(null), 9000);
+      } catch {
+        // ignore parse error
+      }
+    });
+    return () => {
+      if (hideTimer) window.clearTimeout(hideTimer);
+      pubSource.close();
+    };
+  }, [loadAll]);
+
   const publicTabs: Array<{ id: PublicPageId; label: string }> = [
     { id: 'home', label: 'Home' },
     { id: 'services', label: 'Services' },
@@ -277,6 +301,34 @@ export default function App() {
       </header>
 
       {/* Main Content */}
+      {liveToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="bg-[#080B20] border-b border-[#00E5FF]/40 px-4 sm:px-6 py-2.5"
+        >
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3 text-xs">
+            <div className="min-w-0 flex flex-wrap items-center gap-x-2.5 gap-y-1">
+              <span className="font-mono font-semibold text-[#00E5FF] uppercase">
+                LIVE UPDATE · {liveToast.category}
+              </span>
+              <span className="font-semibold text-white truncate">{liveToast.title}</span>
+              <span className="text-[#C0C0C0] truncate">{liveToast.summary}</span>
+              <span className="font-mono text-[#39FF14] tabular-nums">
+                ({liveToast.sentCount} paired WhatsApp DM delivered)
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setLiveToast(null)}
+              aria-label="Dismiss update alert"
+              className="p-1 text-[#C0C0C0] hover:text-white cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      )}
       <main className="flex-1 w-full">
         {portal === 'public' && (
           <PublicSiteView

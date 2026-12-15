@@ -140,7 +140,7 @@ export const AudioStudioView: React.FC<Props> = ({
                 src={menuImages[0]?.url || '/media/menus/bwd_xmd_v4_01.png'}
                 alt="BWD-XMD V4 menu banner"
                 referrerPolicy="no-referrer"
-                className="w-full h-full object-cover animate-bwd-kenburns"
+                className="w-full h-full object-cover animate-bwd-flow-b"
               />
             </div>
             <div className="space-y-1">

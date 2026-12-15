@@ -173,7 +173,12 @@ export const LiveConsoleView: React.FC<Props> = ({ authToken, initialCommand }) 
                   <div className="flex items-center justify-between gap-2 text-xs text-[#C0C0C0]">
                     <span className="inline-flex items-center gap-1.5 text-white font-medium">
                       <Film className="w-4 h-4 text-[#00E5FF]" />
-                      {item.videoTitle || (item.gifPlayback ? 'Animated GIF / Loop' : 'Full Video Attachment')}
+                      {item.videoTitle ||
+                        (item.gifPlayback
+                          ? item.menuView
+                            ? 'XMD Sky-Drop Flow Animation (.mp4)'
+                            : 'Animated GIF / Loop'
+                          : 'Full Video Attachment')}
                     </span>
                     <div className="flex items-center gap-3">
                       {item.videoSizeBytes ? (
@@ -237,8 +242,23 @@ export const LiveConsoleView: React.FC<Props> = ({ authToken, initialCommand }) 
                     src={item.imageUrl}
                     alt="BWD-XMD V4 command attachment"
                     referrerPolicy="no-referrer"
-                    className="w-full max-h-72 object-cover animate-bwd-kenburns"
+                    className="w-full max-h-72 object-cover animate-bwd-flow-a"
                   />
+                  {item.menuView && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 flex flex-col items-center justify-end pb-5 overflow-hidden"
+                    >
+                      <div className="absolute top-0 bottom-5 w-4 bg-gradient-to-b from-[#00E5FF]/40 via-amber-300/20 to-transparent blur-sm animate-bwd-heaven-ray" />
+                      <div className="px-3.5 py-1 rounded-md border border-[#00E5FF]/70 bg-[#050510]/85 text-center animate-bwd-heaven-drop">
+                        <div className="mx-auto mb-0.5 h-0.5 w-8 bg-amber-300" />
+                        <span className="block font-display font-bold text-sm tracking-[0.22em] text-white leading-none">
+                          XMD
+                        </span>
+                      </div>
+                      <div className="w-28 h-0.5 bg-gradient-to-r from-transparent via-[#00E5FF] to-transparent animate-bwd-ground-ripple" />
+                    </div>
+                  )}
                   <div
                     aria-hidden="true"
                     className="pointer-events-none absolute inset-x-0 h-14 bg-gradient-to-b from-transparent via-[#00E5FF]/15 to-transparent animate-bwd-scan"

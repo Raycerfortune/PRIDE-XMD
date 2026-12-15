@@ -416,6 +416,7 @@ export interface BotSettings {
   antiDeleteRetentionDays: number;
   antiDeleteEncryptAtRest: boolean;
   antiCallEnabled: boolean;
+  instantUpdateNotifyEnabled?: boolean;
   welcomeEnabled: boolean;
   goodbyeEnabled: boolean;
   quietHoursEnabled: boolean;

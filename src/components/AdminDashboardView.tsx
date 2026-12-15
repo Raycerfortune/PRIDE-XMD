@@ -58,6 +58,7 @@ import type {
   OwnerClaimView,
   PairingSession,
   SecurityPayload,
+  UpdateNotificationEventView,
   VideoAsset,
   WarningsSummary,
   WelcomePreview,
@@ -222,6 +223,10 @@ export const AdminDashboardView: React.FC<Props> = ({
   const [newUpdateCategory, setNewUpdateCategory] = useState('Platform Release');
   const [newUpdateSummary, setNewUpdateSummary] = useState('');
   const [newUpdateBody, setNewUpdateBody] = useState('');
+  const [notifyTitle, setNotifyTitle] = useState('');
+  const [notifyCategory, setNotifyCategory] = useState('Instant DM Alert');
+  const [notifySummary, setNotifySummary] = useState('');
+  const [updateNotifications, setUpdateNotifications] = useState<UpdateNotificationEventView[]>([]);
   const [awayMessageDraft, setAwayMessageDraft] = useState('');
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -248,11 +253,12 @@ export const AdminDashboardView: React.FC<Props> = ({
         fetch('/api/downloads/telemetry', { headers }),
         fetch('/api/integrations', { headers }),
         fetch('/api/cms', { headers }),
+        fetch('/api/updates/notifications', { headers }),
       ];
       if (auth.role === 'owner') {
         reqs.push(fetch('/api/access-requests', { headers }));
       }
-      const [aRes, sRes, wRes, dRes, iRes, cRes, arRes] = await Promise.all(reqs);
+      const [aRes, sRes, wRes, dRes, iRes, cRes, nRes, arRes] = await Promise.all(reqs);
       if (aRes.ok) setAnalytics(await aRes.json());
       if (sRes.ok) setSecurity(await sRes.json());
       if (wRes.ok) {
@@ -267,6 +273,10 @@ export const AdminDashboardView: React.FC<Props> = ({
         const cd = (await cRes.json()) as { cms: CmsContent; contactSubmissions: ContactSubmissionRecord[] };
         setCms(cd.cms);
         setContactInbox(cd.contactSubmissions || []);
+      }
+      if (nRes.ok) {
+        const nd = (await nRes.json()) as { notifications?: UpdateNotificationEventView[] };
+        setUpdateNotifications(nd.notifications || []);
       }
       if (arRes && arRes.ok) {
         const ard = (await arRes.json()) as {
@@ -694,7 +704,49 @@ export const AdminDashboardView: React.FC<Props> = ({
         setNewUpdateTitle('');
         setNewUpdateSummary('');
         setNewUpdateBody('');
-        setBusyMsg('Published new public update to BWD-XMD SERVICES.');
+        const ntf = data.notification as UpdateNotificationEventView | undefined;
+        if (ntf) {
+          setUpdateNotifications((prev) => [ntf, ...prev].slice(0, 30));
+        }
+        setBusyMsg(
+          ntf
+            ? `Published public update & notified paired WhatsApp DMs (${ntf.sentCount} delivered, ${ntf.offlineCount} offline).`
+            : 'Published new public update to BWD-XMD SERVICES.'
+        );
+        await onRefresh();
+      }
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function handleSendInstantDmNotification(e: React.FormEvent) {
+    e.preventDefault();
+    if (!notifyTitle.trim() || !notifySummary.trim()) return;
+    setWorking(true);
+    setErrorMsg(null);
+    setBusyMsg(null);
+    try {
+      const res = await fetch('/api/updates/notify', {
+        method: 'POST',
+        headers: authHeaders,
+        body: JSON.stringify({
+          title: notifyTitle.trim(),
+          category: notifyCategory.trim() || 'Platform Alert',
+          summary: notifySummary.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErrorMsg(data.error || 'Failed to send instant update notification.');
+      } else {
+        const ntf = data.notification as UpdateNotificationEventView;
+        setUpdateNotifications((prev) => [ntf, ...prev].slice(0, 30));
+        setNotifyTitle('');
+        setNotifySummary('');
+        setBusyMsg(
+          `Update broadcast complete: ${ntf.sentCount} paired WhatsApp DM(s) sent, ${ntf.offlineCount} offline, ${ntf.failedCount} failed.`
+        );
       }
     } finally {
       setWorking(false);
@@ -1322,38 +1374,45 @@ export const AdminDashboardView: React.FC<Props> = ({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                {menuImages.map((img, idx) => (
-                  <div
-                    key={img.id}
-                    style={{ animationDelay: `${(idx % 4) * 0.45}s` }}
-                    className="group rounded-xl border border-white/10 bg-[#080B20] overflow-hidden animate-bwd-float hover:border-[#00E5FF]/50 transition-colors"
-                  >
-                    <div className="relative aspect-video overflow-hidden bg-[#050510]">
-                      <img
-                        src={img.url}
-                        alt={img.title}
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover animate-bwd-kenburns group-hover:scale-105 transition-transform duration-300"
-                        style={{ animationDelay: `${(idx % 6) * -2}s` }}
-                      />
-                    </div>
-                    <div className="p-3 flex items-center justify-between gap-2 text-xs">
-                      <div className="min-w-0">
-                        <p className="text-white truncate">{img.title}</p>
-                        <p className="text-[10px] font-mono text-[#C0C0C0]/65 uppercase">{img.source}</p>
+                {menuImages.map((img, idx) => {
+                  const flowClass =
+                    idx % 3 === 0 ? 'animate-bwd-flow-a' : idx % 3 === 1 ? 'animate-bwd-flow-b' : 'animate-bwd-flow-c';
+                  return (
+                    <div
+                      key={img.id}
+                      style={{ animationDelay: `${(idx % 4) * 0.45}s` }}
+                      className="group rounded-xl border border-white/10 bg-[#080B20] overflow-hidden animate-bwd-float hover:border-[#00E5FF]/50 transition-colors"
+                    >
+                      <div className="relative aspect-video overflow-hidden bg-[#050510]">
+                        <img
+                          src={img.url}
+                          alt={img.title}
+                          referrerPolicy="no-referrer"
+                          className={`w-full h-full object-cover ${flowClass} group-hover:scale-105 transition-transform duration-300`}
+                          style={{
+                            animationDuration: `${11 + (idx % 5) * 1.7}s`,
+                            animationDelay: `${(idx % 6) * -2}s`,
+                          }}
+                        />
                       </div>
-                      {img.source === 'custom' && isOwner && (
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteBanner(img.filename)}
-                          className="p-1 text-[#C0C0C0] hover:text-[#FF00AA] cursor-pointer"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
+                      <div className="p-3 flex items-center justify-between gap-2 text-xs">
+                        <div className="min-w-0">
+                          <p className="text-white truncate">{img.title}</p>
+                          <p className="text-[10px] font-mono text-[#C0C0C0]/65 uppercase">{img.source}</p>
+                        </div>
+                        {img.source === 'custom' && isOwner && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteBanner(img.filename)}
+                            className="p-1 text-[#C0C0C0] hover:text-[#FF00AA] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                ))}
+                  );
+                })}
               </div>
 
               <AudioStudioView
@@ -2113,6 +2172,89 @@ export const AdminDashboardView: React.FC<Props> = ({
               <SettingsView authToken={auth.token} settings={settings} logs={logs} onRefresh={onRefresh} />
 
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                <form onSubmit={handleSendInstantDmNotification} className="lg:col-span-6 rounded-xl border border-[#00E5FF]/25 bg-[#080B20] p-6 space-y-4">
+                  <div>
+                    <h3 className="text-base font-display font-semibold text-white">
+                      Instant Notify Paired WhatsApp DMs
+                    </h3>
+                    <p className="text-xs text-[#C0C0C0]/80 mt-0.5">
+                      Dispatches a real-time update alert straight to every connected paired number&apos;s WhatsApp DM and broadcasts live to connected web viewers.
+                    </p>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="text"
+                      value={notifyTitle}
+                      onChange={(e) => setNotifyTitle(e.target.value)}
+                      placeholder="Notification headline"
+                      className="h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-xs text-white focus:outline-none focus:border-[#00E5FF]"
+                    />
+                    <input
+                      type="text"
+                      value={notifyCategory}
+                      onChange={(e) => setNotifyCategory(e.target.value)}
+                      placeholder="Category (e.g. Live Patch)"
+                      className="h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-xs text-white focus:outline-none focus:border-[#00E5FF]"
+                    />
+                  </div>
+                  <textarea
+                    rows={3}
+                    value={notifySummary}
+                    onChange={(e) => setNotifySummary(e.target.value)}
+                    placeholder="Exact update summary sent to paired WhatsApp DMs..."
+                    className="w-full p-3 rounded-lg bg-[#050510] border border-white/15 text-xs text-white focus:outline-none focus:border-[#00E5FF]"
+                  />
+                  <button
+                    type="submit"
+                    disabled={working || !notifyTitle.trim() || !notifySummary.trim()}
+                    className="px-4 py-2 rounded-lg bg-[#00E5FF] text-[#050510] text-xs font-semibold hover:bg-[#33ECFF] disabled:opacity-45 cursor-pointer"
+                  >
+                    Send Instant Paired DM Alert
+                  </button>
+                </form>
+
+                <div className="lg:col-span-6 rounded-xl border border-white/10 bg-[#080B20] p-6 space-y-4">
+                  <h3 className="text-base font-display font-semibold text-white">
+                    Paired WhatsApp DM Update Receipts ({updateNotifications.length})
+                  </h3>
+                  <div className="overflow-x-auto max-h-[260px]">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-white/10 text-[#C0C0C0]/75 bg-[#050510]/60">
+                          <th className="py-2 px-3 font-medium">Update</th>
+                          <th className="py-2 px-3 font-medium">Sent</th>
+                          <th className="py-2 px-3 font-medium">Offline</th>
+                          <th className="py-2 px-3 font-medium">Failed</th>
+                          <th className="py-2 px-3 font-medium">EAT Time</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-white/5">
+                        {updateNotifications.length === 0 ? (
+                          <tr>
+                            <td colSpan={5} className="py-5 px-3 text-center text-[#C0C0C0]/60">
+                              No live update broadcasts dispatched yet in this runtime session.
+                            </td>
+                          </tr>
+                        ) : (
+                          updateNotifications.map((n) => (
+                            <tr key={n.id}>
+                              <td className="py-2 px-3 text-white font-medium max-w-[180px] truncate">{n.title}</td>
+                              <td className="py-2 px-3 font-mono text-[#39FF14] tabular-nums">{n.sentCount}</td>
+                              <td className="py-2 px-3 font-mono text-[#C0C0C0] tabular-nums">{n.offlineCount}</td>
+                              <td className="py-2 px-3 font-mono text-[#FF00AA] tabular-nums">{n.failedCount}</td>
+                              <td className="py-2 px-3 font-mono text-[#C0C0C0]/75 tabular-nums whitespace-nowrap">
+                                {n.eatTime}
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
                 <form onSubmit={handleAddCmsUpdate} className="lg:col-span-6 rounded-xl border border-white/10 bg-[#080B20] p-6 space-y-4">
                   <h3 className="text-base font-display font-semibold text-white">
                     Publish Public Update to BWD-XMD SERVICES
@@ -2150,7 +2292,7 @@ export const AdminDashboardView: React.FC<Props> = ({
                     disabled={working || !newUpdateTitle.trim() || !newUpdateSummary.trim()}
                     className="px-4 py-2 rounded-lg bg-[#00E5FF] text-[#050510] text-xs font-semibold disabled:opacity-45 cursor-pointer"
                   >
-                    Publish Update
+                    Publish Update &amp; Notify DMs
                   </button>
                 </form>
 

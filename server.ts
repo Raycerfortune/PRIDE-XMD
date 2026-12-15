@@ -23,6 +23,11 @@ import { commandRegistry } from './bot/lib/commandRegistry.js';
 import { formatBriefCommand } from './bot/lib/commandSummaries.js';
 import { db } from './bot/lib/database.js';
 import { menuMediaManager } from './bot/lib/menuMediaManager.js';
+import {
+  generateGoogleFlowVeoVideo,
+  getVideoFileByName,
+  prewarmMenuMotionVideos,
+} from './bot/lib/menuMotionEngine.js';
 import { SECURITY_CRITICAL_OWNER_COMMANDS } from './bot/lib/permissions.js';
 import { sessionManager } from './bot/lib/sessionManager.js';
 import {
@@ -32,6 +37,7 @@ import {
   listSourceAdaptersStatus,
   type DownloadMediaKind,
 } from './bot/lib/smartDownloadEngine.js';
+import { updateNotifier } from './bot/lib/updateNotifier.js';
 import {
   formatEatDateTime,
   formatUptime,
@@ -141,7 +147,40 @@ export async function createBwdXmdApp() {
     res.sendFile(resolved);
   });
 
+  // Serve Flow-animated menu MP4 clips with strict path confinement
+  app.get('/media/videos/:filename', (req, res) => {
+    const resolved = getVideoFileByName(req.params.filename || '');
+    if (!resolved) {
+      res.status(404).json({ error: 'Animated motion video not found.' });
+      return;
+    }
+    res.setHeader('Content-Type', 'video/mp4');
+    res.sendFile(resolved);
+  });
+
   // ================= PUBLIC WEBSITE & PAIRING PORTAL ROUTES =================
+  app.get('/api/public/events', (req, res) => {
+    res.setHeader('Content-Type', 'text/event-stream');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.setHeader('Connection', 'keep-alive');
+    res.flushHeaders();
+
+    const onSiteUpdate = (payload: unknown) => {
+      res.write(`event: site_update\ndata: ${JSON.stringify(payload)}\n\n`);
+    };
+
+    updateNotifier.on('site_update', onSiteUpdate);
+
+    const heartbeat = setInterval(() => {
+      res.write(': keepalive\n\n');
+    }, 20_000);
+
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      updateNotifier.off('site_update', onSiteUpdate);
+    });
+  });
+
   app.get('/api/public/site', (_req, res) => {
     const settings = db.getSettings();
     const cms = db.getCmsContent();
@@ -699,9 +738,13 @@ export async function createBwdXmdApp() {
     const onRemoved = (payload: unknown) => {
       res.write(`event: session_removed\ndata: ${JSON.stringify(payload)}\n\n`);
     };
+    const onSiteUpdate = (payload: unknown) => {
+      res.write(`event: site_update\ndata: ${JSON.stringify(payload)}\n\n`);
+    };
 
     sessionManager.on('session_update', onUpdate);
     sessionManager.on('session_removed', onRemoved);
+    updateNotifier.on('site_update', onSiteUpdate);
 
     const heartbeat = setInterval(() => {
       res.write(': keepalive\n\n');
@@ -711,6 +754,7 @@ export async function createBwdXmdApp() {
       clearInterval(heartbeat);
       sessionManager.off('session_update', onUpdate);
       sessionManager.off('session_removed', onRemoved);
+      updateNotifier.off('site_update', onSiteUpdate);
     });
   });
 
@@ -1141,6 +1185,13 @@ export async function createBwdXmdApp() {
       commandRegistry.registerCustom(rec);
       db.upsertCustomCommand(rec);
       db.addAuditLog(req.dashboardAuth?.actor || 'owner', 'CUSTOM_CMD_ADD', name);
+      void updateNotifier.notifyUpdate({
+        category: 'Command Registry',
+        title: `New custom command .${name}`,
+        summary: rec.description,
+        actor: req.dashboardAuth?.actor || 'owner',
+        source: 'command',
+      });
       res.json({ ok: true, command: rec });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Invalid custom command.' });
@@ -1153,6 +1204,13 @@ export async function createBwdXmdApp() {
     const removedDb = db.removeCustomCommand(key);
     if (removedReg || removedDb) {
       db.addAuditLog(req.dashboardAuth?.actor || 'owner', 'CUSTOM_CMD_DELETE', key);
+      void updateNotifier.notifyUpdate({
+        category: 'Command Registry',
+        title: `Removed custom command .${key}`,
+        summary: 'Custom command registry synchronized across active sessions.',
+        actor: req.dashboardAuth?.actor || 'owner',
+        source: 'command',
+      });
     }
     res.json({ removed: removedReg || removedDb });
   });
@@ -1227,9 +1285,12 @@ export async function createBwdXmdApp() {
         ? `/media/audio/${encodeURIComponent(result.audioTrack.filename)}`
         : undefined;
 
-    const videoUrl = result.videoBuffer
-      ? storeConsoleMedia(result.videoBuffer, result.videoMime || 'video/mp4', videoFileName)
-      : undefined;
+    const videoUrl =
+      typeof result.metadata?.motionVideoUrl === 'string'
+        ? result.metadata.motionVideoUrl
+        : result.videoBuffer
+          ? storeConsoleMedia(result.videoBuffer, result.videoMime || 'video/mp4', videoFileName)
+          : undefined;
 
     const documentUrl = result.documentBuffer
       ? storeConsoleMedia(result.documentBuffer, result.documentMime || 'application/octet-stream', documentFileName)
@@ -1332,6 +1393,26 @@ export async function createBwdXmdApp() {
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Delete failed.' });
     }
+  });
+
+  app.post('/api/menu-media/veo', requireDashboardAuth('owner'), async (req: AuthenticatedRequest, res) => {
+    const body = req.body as { filename?: string; prompt?: string };
+    const asset = menuMediaManager.listImages().find((img) => img.filename === (body.filename || '').trim());
+    if (!asset) {
+      res.status(404).json({ error: 'Attached display photo not found.' });
+      return;
+    }
+    const result = await generateGoogleFlowVeoVideo(asset, body.prompt);
+    if (!result.ok) {
+      res.status(result.status === 'missing_api_key' ? 422 : 500).json({ error: result.error, status: result.status });
+      return;
+    }
+    res.json({
+      ok: true,
+      url: result.motion?.url,
+      filename: result.motion?.filename,
+      engine: result.motion?.engine,
+    });
   });
 
   app.get('/api/downloads/telemetry', requireDashboardAuth('admin'), (_req, res) => {
@@ -1504,7 +1585,7 @@ export async function createBwdXmdApp() {
     res.json({ cms: db.getCmsContent(), contactSubmissions: db.getContactSubmissions() });
   });
 
-  app.put('/api/cms', requireDashboardAuth('admin'), (req: AuthenticatedRequest, res) => {
+  app.put('/api/cms', requireDashboardAuth('admin'), async (req: AuthenticatedRequest, res) => {
     const body = req.body as Partial<CmsContent>;
     const updated = db.updateCmsContent({
       services: Array.isArray(body.services) ? body.services : undefined,
@@ -1513,7 +1594,50 @@ export async function createBwdXmdApp() {
       updates: Array.isArray(body.updates) ? body.updates : undefined,
     });
     db.addAuditLog(req.dashboardAuth?.actor || 'admin', 'CMS_UPDATED', 'website_content');
-    res.json({ cms: updated });
+    const latest = Array.isArray(body.updates) && body.updates.length > 0 ? body.updates[0] : undefined;
+    const notification = await updateNotifier.notifyUpdate({
+      category: latest?.category || 'Platform Update',
+      title: latest?.title || 'BWD-XMD Website Content Updated',
+      summary: latest?.summary || 'Public services, lessons, or platform changelog updated.',
+      actor: req.dashboardAuth?.actor || 'admin',
+      source: 'cms',
+      forceDm: true,
+    });
+    res.json({ cms: updated, notification });
+  });
+
+  app.get('/api/updates/notifications', requireDashboardAuth('admin'), (_req, res) => {
+    res.json({
+      dmEnabled: db.getSettings().instantUpdateNotifyEnabled !== false,
+      notifications: updateNotifier.getHistory(30),
+    });
+  });
+
+  app.post('/api/updates/notify', requireDashboardAuth('admin'), async (req: AuthenticatedRequest, res) => {
+    const body = req.body as { title?: string; summary?: string; category?: string };
+    const title = (body.title || '').trim().slice(0, 120);
+    const summary = (body.summary || '').trim().slice(0, 400);
+    const category = (body.category || 'Platform Alert').trim().slice(0, 60);
+    if (!title || !summary) {
+      res.status(400).json({ error: 'Provide both an update title and summary.' });
+      return;
+    }
+    const notification = await updateNotifier.notifyUpdate({
+      category,
+      title,
+      summary,
+      actor: req.dashboardAuth?.actor || 'admin',
+      source: 'system',
+      forceDm: true,
+    });
+    db.addAuditLog({
+      actor: req.dashboardAuth?.actor || 'admin',
+      role: req.dashboardAuth?.role || 'admin',
+      action: 'LIVE_DM_UPDATE_BROADCAST',
+      target: title,
+      detail: `Sent=${notification.sentCount}, Offline=${notification.offlineCount}, Failed=${notification.failedCount}`,
+    });
+    res.json({ ok: true, notification });
   });
 
   app.get('/api/contact-submissions', requireDashboardAuth('admin'), (_req, res) => {
@@ -1682,6 +1806,9 @@ export async function createBwdXmdApp() {
       safePatch.antiDeleteRetentionDays = Math.round(body.antiDeleteRetentionDays);
     }
     if (typeof body.antiCallEnabled === 'boolean') safePatch.antiCallEnabled = body.antiCallEnabled;
+    if (typeof body.instantUpdateNotifyEnabled === 'boolean') {
+      safePatch.instantUpdateNotifyEnabled = body.instantUpdateNotifyEnabled;
+    }
     if (typeof body.welcomeEnabled === 'boolean') safePatch.welcomeEnabled = body.welcomeEnabled;
     if (typeof body.goodbyeEnabled === 'boolean') safePatch.goodbyeEnabled = body.goodbyeEnabled;
     if (typeof body.quietHoursEnabled === 'boolean') safePatch.quietHoursEnabled = body.quietHoursEnabled;
@@ -1705,13 +1832,23 @@ export async function createBwdXmdApp() {
     }
 
     const updated = db.updateSettings(safePatch);
+    const changedKeys = Object.keys(safePatch);
     db.addAuditLog({
       actor: req.dashboardAuth?.actor || 'admin',
       role: req.dashboardAuth?.role || 'admin',
       action: 'SETTINGS_PATCH',
-      target: Object.keys(safePatch).join(',') || 'none',
-      detail: `Updated settings keys: ${Object.keys(safePatch).join(', ') || 'none'}`,
+      target: changedKeys.join(',') || 'none',
+      detail: `Updated settings keys: ${changedKeys.join(', ') || 'none'}`,
     });
+    if (changedKeys.length > 0) {
+      void updateNotifier.notifyUpdate({
+        category: 'Bot Configuration',
+        title: `Settings updated (${changedKeys.slice(0, 4).join(', ')})`,
+        summary: `Applied live configuration update across BWD-XMD (${changedKeys.length} flag${changedKeys.length > 1 ? 's' : ''}).`,
+        actor: req.dashboardAuth?.actor || 'admin',
+        source: 'settings',
+      });
+    }
     res.json({ settings: updated });
   });
 
@@ -1725,6 +1862,7 @@ export async function createBwdXmdApp() {
 async function startServer(): Promise<void> {
   const app = await createBwdXmdApp();
   void sessionManager.restoreRegisteredSessions();
+  prewarmMenuMotionVideos(4);
 
   // Scheduled message & task dispatcher (checks every 30s)
   const taskInterval = setInterval(() => {

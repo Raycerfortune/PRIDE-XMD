@@ -6,6 +6,7 @@ import { getCommandEmoji } from '../lib/commandSummaries.js';
 import { db } from '../lib/database.js';
 import { buildMenuResponse, generateCategoryDirectory } from '../lib/menuGenerator.js';
 import { menuMediaManager } from '../lib/menuMediaManager.js';
+import { getOrRenderMenuMotionVideo } from '../lib/menuMotionEngine.js';
 import { menuStateManager } from '../lib/menuStateManager.js';
 import { formatUptime, normalizePhoneNumber } from '../lib/utilities.js';
 import type { BotCommand } from '../types.js';
@@ -86,10 +87,16 @@ export const generalAndOthersCommands: BotCommand[] = [
       const imageFilePath = menuImg ? menuMediaManager.getImageFilePath(menuImg) || undefined : undefined;
       const track = audioManager.pickNextTrack('menu_mix');
       const video = audioManager.pickNextVideo();
+      const allMenuImgs = menuMediaManager.listImages();
+      const imgIdx = menuImg ? Math.max(0, allMenuImgs.findIndex((i) => i.id === menuImg.id)) : 0;
+      const renderedMotion =
+        !built.isInvalidFilter && menuImg
+          ? await getOrRenderMenuMotionVideo(menuImg, imgIdx).catch(() => null)
+          : null;
 
       const mediaLines = [
         track ? `🎵 *Audio:* ${track.title} [${(track.region || track.category).toUpperCase()}]` : '',
-        video ? `🎬 *Visual Reel:* ${video.title}` : '',
+        renderedMotion ? `🎞️ *Motion Crest:* XMD Sky-Drop Flow (${menuImg?.title || 'Banner'})` : video ? `🎬 *Visual Reel:* ${video.title}` : '',
       ].filter(Boolean);
 
       const footerMarker = '┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓';
@@ -109,13 +116,21 @@ export const generalAndOthersCommands: BotCommand[] = [
         audioMime: track ? audioManager.getTrackMime(track) : undefined,
         imageFilePath,
         imageUrl: menuImg?.url,
+        videoBuffer: renderedMotion?.buffer,
+        videoMime: renderedMotion?.mimeType,
+        gifPlayback: renderedMotion ? true : undefined,
         menuView: built.menuView,
         isError: Boolean(built.isInvalidFilter),
         metadata: {
-          title: track?.title,
-          fileName: track ? `${track.title.replace(/[^a-zA-Z0-9._-]+/g, '_')}.mp3` : undefined,
+          title: renderedMotion ? `${menuImg?.title || 'BWD-XMD V4'} — XMD Drop Motion` : track?.title,
+          fileName: renderedMotion
+            ? renderedMotion.filename
+            : track
+              ? `${track.title.replace(/[^a-zA-Z0-9._-]+/g, '_')}.mp3`
+              : undefined,
           preferRecipientDp: false,
           videoAssetId: video?.id,
+          motionVideoUrl: renderedMotion?.url,
           splitLongCaption: true,
           menuNavView: built.menuView.view,
         },
