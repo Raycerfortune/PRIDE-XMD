@@ -31,7 +31,7 @@ function createProviderCommand(
       });
       return {
         text: [
-          `◈ *PRIDE AI — ${res.providerUsed.toUpperCase()}*`,
+          `◈ *BWD-XMD AI — ${res.providerUsed.toUpperCase()}*`,
           `▣ Model: ${res.modelUsed}`,
           '',
           res.text,
@@ -74,7 +74,7 @@ export const aiCommands: BotCommand[] = [
     ['bb'],
     'blackbox',
     'Code and technical query via Blackbox / fallback.',
-    'You are PRIDE AI Code Intelligence. Focus on clean, accurate software engineering answers.'
+    'You are BWD-XMD Code Intelligence built by Owner & Developer GEORGE BUSH (BUSH). Focus on clean, accurate software engineering answers.'
   ),
   createProviderCommand('grok', ['xai'], 'grok', 'Ask Grok AI engine.'),
   createProviderCommand('mistral', ['mixtral'], 'mistral', 'Ask Mistral AI engine.'),
@@ -96,7 +96,7 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         chatJid: ctx.chatJid,
       });
-      return { text: `◈ *PRIDE AI EXPLAINER*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD AI EXPLAINER*\n\n${res.text}` };
     },
   },
   {
@@ -115,14 +115,14 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         fast: true,
       });
-      return { text: `◈ *PRIDE AI GRAMMAR CHECK*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD GRAMMAR CHECK*\n\n${res.text}` };
     },
   },
   {
     name: 'code',
     aliases: ['coder', 'codegen'],
     category: 'AI',
-    description: 'Generate, refactor, or debug code with PRIDE AI Code Engine.',
+    description: 'Generate, refactor, or debug code with BWD-XMD Code Engine.',
     usage: '.code <task or snippet>',
     async execute(ctx) {
       const input = ctx.rawArgs || ctx.quotedText;
@@ -134,9 +134,9 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         chatJid: ctx.chatJid,
         systemInstruction:
-          'You are PRIDE AI Senior Software Architect. Provide clean, secure, production-grade code and concise technical explanation.',
+          'You are BWD-XMD Senior Software Architect built by GEORGE BUSH (BUSH). Provide clean, secure, production-grade code and concise technical explanation.',
       });
-      return { text: `◈ *PRIDE AI CODE ENGINE*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD CODE ENGINE*\n\n${res.text}` };
     },
   },
   {
@@ -156,7 +156,7 @@ export const aiCommands: BotCommand[] = [
           const jsExpr = cleaned.replace(/\^/g, '**');
           const val = new Function(`"use strict"; return (${jsExpr});`)();
           if (typeof val === 'number' && Number.isFinite(val)) {
-            return { text: `◈ *PRIDE AI MATH SOLVER*\n${input} = *${val}*` };
+            return { text: `◈ *BWD-XMD MATH SOLVER*\n${input} = *${val}*` };
           }
         } catch {
           // fall through to AI solver
@@ -167,7 +167,7 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         fast: true,
       });
-      return { text: `◈ *PRIDE AI MATH SOLVER*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD MATH SOLVER*\n\n${res.text}` };
     },
   },
   {
@@ -181,7 +181,7 @@ export const aiCommands: BotCommand[] = [
       const text = ctx.args.slice(1).join(' ') || ctx.quotedText;
       if (!targetLang || !text) {
         return {
-          text: `Usage: ${ctx.prefix}translate <target_language> <text>\nExample: ${ctx.prefix}translate French Welcome to PRIDE AI`,
+          text: `Usage: ${ctx.prefix}translate <target_language> <text>\nExample: ${ctx.prefix}translate French Welcome to BWD-XMD`,
           isError: true,
         };
       }
@@ -190,7 +190,7 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         fast: true,
       });
-      return { text: `◈ *PRIDE AI TRANSLATE (${targetLang.toUpperCase()})*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD TRANSLATE (${targetLang.toUpperCase()})*\n\n${res.text}` };
     },
   },
   {
@@ -209,7 +209,7 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         chatJid: ctx.chatJid,
       });
-      return { text: `◈ *PRIDE AI ANALYSIS*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD AI ANALYSIS*\n\n${res.text}` };
     },
   },
   {
@@ -228,9 +228,9 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         chatJid: ctx.chatJid,
         systemInstruction:
-          'You are PRIDE AI Senior Software Architect. Provide clean, production-grade code and concise technical explanation.',
+          'You are BWD-XMD Senior Software Architect built by GEORGE BUSH (BUSH). Provide clean, production-grade code and concise technical explanation.',
       });
-      return { text: `◈ *PRIDE AI CODE ENGINE*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD CODE ENGINE*\n\n${res.text}` };
     },
   },
   {
@@ -244,7 +244,7 @@ export const aiCommands: BotCommand[] = [
       const text = ctx.args.slice(1).join(' ') || ctx.quotedText;
       if (!targetLang || !text) {
         return {
-          text: `Usage: ${ctx.prefix}translate2 <target_language> <text>\nExample: ${ctx.prefix}translate2 Spanish Good morning, welcome to PRIDE AI`,
+          text: `Usage: ${ctx.prefix}translate2 <target_language> <text>\nExample: ${ctx.prefix}translate2 Spanish Good morning, welcome to BWD-XMD`,
           isError: true,
         };
       }
@@ -253,7 +253,7 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         fast: true,
       });
-      return { text: `◈ *PRIDE AI TRANSLATOR (${targetLang.toUpperCase()})*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD TRANSLATOR (${targetLang.toUpperCase()})*\n\n${res.text}` };
     },
   },
   {
@@ -272,7 +272,7 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         chatJid: ctx.chatJid,
       });
-      return { text: `◈ *PRIDE AI WRITER*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD WRITER*\n\n${res.text}` };
     },
   },
   {
@@ -291,7 +291,7 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         fast: true,
       });
-      return { text: `◈ *PRIDE AI SUMMARY*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD SUMMARY*\n\n${res.text}` };
     },
   },
   {
@@ -310,14 +310,14 @@ export const aiCommands: BotCommand[] = [
         provider: 'gemini',
         fast: true,
       });
-      return { text: `◈ *PRIDE AI VISUAL ARCHITECT*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD VISUAL ARCHITECT*\n\n${res.text}` };
     },
   },
   {
     name: 'resetai',
     aliases: ['clearai', 'forget'],
     category: 'AI',
-    description: 'Clear PRIDE AI short-term conversation memory for the current chat.',
+    description: 'Clear BWD-XMD AI short-term conversation memory for the current chat.',
     usage: '.resetai',
     execute(ctx) {
       resetChatMemory(ctx.chatJid);
@@ -339,7 +339,7 @@ export const aiCommands: BotCommand[] = [
       if (sub === 'status') {
         return {
           text: [
-            '◈ *PRIDE AI BRAIN STATUS*',
+            '◈ *BWD-XMD AI BRAIN STATUS*',
             `▣ Selective Auto-Brain: *${current ? 'ON' : 'OFF'}*`,
             '◇ Answers relevant questions, mentions & replies while ignoring unrelated group chatter.',
           ].join('\n'),

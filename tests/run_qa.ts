@@ -11,6 +11,12 @@ import { commandRegistry } from '../bot/lib/commandRegistry.js';
 import { db } from '../bot/lib/database.js';
 import { isSafePublicHttpUrl } from '../bot/lib/mediaDownloader.js';
 import { menuStateManager } from '../bot/lib/menuStateManager.js';
+import {
+  DOWNLOAD_SOURCES,
+  MIN_MATCH_CONFIDENCE,
+  computeMatchConfidence,
+  verifyMagicBytes,
+} from '../bot/lib/smartDownloadEngine.js';
 import { formatEatDateTime, isSamePhoneNumber } from '../bot/lib/utilities.js';
 import { welcomeAudioEngine } from '../bot/lib/welcomeAudioEngine.js';
 import { welcomeService } from '../bot/lib/welcomeService.js';
@@ -633,6 +639,181 @@ async function main(): Promise<void> {
         headers: { Authorization: `Bearer ${adminToken}` },
       });
       assert.equal(retryRes.status, 422);
+    });
+
+    await runTest('12. Personal Assistant (.away/.back), Strict Menu Audio Lock, & In-Chat Anti-Delete Media Recovery', async () => {
+      const ownerExec = (rawText: string) =>
+        executeCommandText({
+          rawText,
+          sender: '254768832979',
+          senderName: 'GEORGE BUSH',
+          chatJid: '254768832979@s.whatsapp.net',
+          isOwner: true,
+          isAdmin: true,
+          isGroup: false,
+          source: 'console',
+        });
+
+      const awayStart = await ownerExec('.away');
+      assert.ok(awayStart);
+      assert.equal(db.getSettings().awayModeEnabled, true, '.away must enable awayModeEnabled');
+
+      await ownerExec('.away voice');
+      assert.equal(db.getSettings().awayReplyMode, 'voice');
+      await ownerExec('.away text');
+      assert.equal(db.getSettings().awayReplyMode, 'text');
+      await ownerExec('.away both');
+      assert.equal(db.getSettings().awayReplyMode, 'both');
+
+      const backRes = await ownerExec('.back');
+      assert.ok(backRes);
+      assert.equal(db.getSettings().awayModeEnabled, false, '.back must turn awayModeEnabled off');
+
+      // Strict Menu Audio Lock: attached menu track ONLY on .menu, never on .alive/.ping/.tts/.status/.owner/.help
+      for (const cmd of ['.alive', '.ping', '.status', '.owner', '.help']) {
+        const res = await ownerExec(cmd);
+        assert.ok(res, `Expected response for ${cmd}`);
+        assert.equal(res.audioTrack ?? null, null, `${cmd} must NOT attach a menu audio track`);
+        assert.equal(res.audioBuffer, undefined, `${cmd} must NOT attach an audio buffer`);
+      }
+
+      const ttsRes = await ownerExec('.tts hello world');
+      assert.ok(ttsRes, 'Expected response for .tts');
+      assert.equal(ttsRes.audioTrack ?? null, null, '.tts must NOT attach a menu audio track');
+
+      const menuRes = await ownerExec('.menu');
+      assert.ok(menuRes?.audioTrack && /^bwd_xmd_audio_0[1-8]\.mp3$/i.test(menuRes.audioTrack.filename));
+
+      // In-chat / DM Anti-Delete media capture + ephemeral recovery verification
+      db.updateSettings({ antiDeleteEnabled: true, antiDeleteEncryptAtRest: true, antiDeleteSendToChat: true });
+      const msgId = `qa_media_${Date.now()}`;
+      const pngPayload = Buffer.concat([
+        Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+        Buffer.alloc(96, 1),
+      ]);
+
+      antiDeleteService.captureIncomingMessage({
+        messageId: msgId,
+        sessionPhone: '254768832979',
+        chatJid: '254700000001@s.whatsapp.net',
+        sender: '254700000001',
+        senderName: 'QA DM User',
+        mediaType: 'image',
+        text: 'Deleted DM photo caption',
+      });
+      antiDeleteService.captureIncomingMediaBuffer(msgId, {
+        mediaType: 'image',
+        buffer: pngPayload,
+        mimeType: 'image/png',
+        fileName: 'qa.png',
+        caption: 'Deleted DM photo caption',
+      });
+
+      const firstRecovery = antiDeleteService.recoverDeletedMessage(msgId, '254700000001');
+      assert.equal(firstRecovery.decryptedContent, 'Deleted DM photo caption');
+      assert.ok(firstRecovery.media, 'Expected recovered ephemeral media item on first revocation');
+      assert.equal(firstRecovery.media?.mimeType, 'image/png');
+      assert.equal(firstRecovery.media?.buffer.byteLength, pngPayload.byteLength);
+
+      const secondRecovery = antiDeleteService.recoverDeletedMessage(msgId, '254700000001');
+      assert.equal(secondRecovery.media, null, 'Ephemeral media buffer must be cleared after first recovery');
+    });
+
+    await runTest('13. 20-Source Smart Download Engine, Exact Match Confidence, Magic Bytes & HTTP APIs', async () => {
+      const requiredDomains = [
+        'mdundo.com',
+        'audiomack.com',
+        'soundcloud.com',
+        'bandcamp.com',
+        'jamendo.com',
+        'freemusicarchive.org',
+        'archive.org',
+        'music.youtube.com',
+        'youtube.com',
+        'pixabay.com',
+        'pexels.com',
+        'unsplash.com',
+        'mixkit.co',
+        'coverr.co',
+        'videvo.net',
+        'giphy.com',
+        'tenor.com',
+        'commons.wikimedia.org',
+        'github.com',
+        'sourceforge.net',
+      ];
+      assert.equal(DOWNLOAD_SOURCES.length, 20, `Expected 20 download sources, got ${DOWNLOAD_SOURCES.length}`);
+      for (const domain of requiredDomains) {
+        const found = DOWNLOAD_SOURCES.find((s) => s.domain === domain);
+        assert.ok(found, `Missing configured download source: ${domain}`);
+        assert.equal(found.adapterImplemented, true, `Source ${domain} must mark adapterImplemented=true`);
+      }
+
+      const strongScore = computeMatchConfidence(
+        { title: 'Sauti Sol Midnight Train', artist: 'Sauti Sol' },
+        'Midnight Train Sauti Sol'
+      );
+      assert.ok(strongScore >= MIN_MATCH_CONFIDENCE, `Expected >= ${MIN_MATCH_CONFIDENCE}, got ${strongScore}`);
+
+      const weakScore = computeMatchConfidence(
+        { title: 'Random Unrelated Track', artist: 'Nobody' },
+        'Midnight Train Burna Boy'
+      );
+      assert.ok(weakScore < MIN_MATCH_CONFIDENCE, `Expected < ${MIN_MATCH_CONFIDENCE}, got ${weakScore}`);
+
+      const htmlCheck = verifyMagicBytes(
+        Buffer.from('<!doctype html><html><head><title>404 Not Found</title></head><body>Not found</body></html>'),
+        'audio'
+      );
+      assert.equal(htmlCheck.valid, false, 'HTML 404 body must fail media magic-byte verification');
+
+      const pdfCheck = verifyMagicBytes(Buffer.concat([Buffer.from('%PDF-1.7 '), Buffer.alloc(80, 0x20)]), 'document');
+      assert.equal(pdfCheck.valid, true);
+      assert.equal(pdfCheck.detectedMime, 'application/pdf');
+
+      const mp3Check = verifyMagicBytes(Buffer.concat([Buffer.from('ID3\x03\x00'), Buffer.alloc(80, 0x00)]), 'audio');
+      assert.equal(mp3Check.valid, true);
+      assert.equal(mp3Check.detectedMime, 'audio/mpeg');
+
+      const pngCheck = verifyMagicBytes(
+        Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(80, 1)]),
+        'image'
+      );
+      assert.equal(pngCheck.valid, true);
+      assert.equal(pngCheck.detectedMime, 'image/png');
+
+      // HTTP API RBAC & payload verification
+      const unauthSources = await fetch(`${baseUrl}/api/downloads/sources`);
+      assert.equal(unauthSources.status, 401);
+
+      const authSources = await fetch(`${baseUrl}/api/downloads/sources`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      assert.equal(authSources.status, 200);
+      const sourcesBody = (await authSources.json()) as { sources: unknown[] };
+      assert.equal(sourcesBody.sources.length, 20);
+
+      const badInspect = await fetch(`${baseUrl}/api/downloads/inspect`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ query: '   ', kind: 'audio' }),
+      });
+      assert.equal(badInspect.status, 400);
+
+      const intRes = await fetch(`${baseUrl}/api/integrations`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      assert.equal(intRes.status, 200);
+      const intJson = (await intRes.json()) as Record<string, unknown>;
+      assert.equal(typeof intJson.pixabayConfigured, 'boolean');
+      assert.equal(typeof intJson.pexelsConfigured, 'boolean');
+      assert.equal(typeof intJson.unsplashConfigured, 'boolean');
+      assert.equal(typeof intJson.tenorConfigured, 'boolean');
+      assert.equal(typeof intJson.jamendoConfigured, 'boolean');
+      assert.equal(typeof intJson.githubTokenConfigured, 'boolean');
     });
   } finally {
     if (typeof server.closeAllConnections === 'function') {

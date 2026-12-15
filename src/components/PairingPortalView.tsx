@@ -165,13 +165,13 @@ export const PairingPortalView: React.FC = () => {
             WELCOME TO BWD-XMD PAIR PAGE
           </h1>
           <p className="text-sm font-mono tracking-wider text-[#A020F0] font-semibold">
-            POWERED BY GEORGE BUSH AND DISMAS KE
+            OWNER &amp; DEVELOPER: GEORGE BUSH (BUSH) · CO-ADMIN: DISMAS KE
           </p>
         </div>
         <p className="text-sm text-[#C0C0C0] max-w-3xl leading-relaxed">
           Request an 8-digit WhatsApp Web pairing code directly from our active Baileys socket manager. Once
-          authorized on your phone, BWD-XMD automatically delivers your first-time welcome message and narrated
-          audio guide without duplicates across future restarts.
+          authorized on your phone, BWD-XMD V4 enables 260 commands across 16 categories, a text-and-voice Away
+          Assistant (.away / .back), direct chat anti-delete recovery, and the 20-source smart downloader.
         </p>
       </section>
 

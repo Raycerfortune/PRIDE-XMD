@@ -106,7 +106,7 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
     groupOnly: true,
     adminOnly: true,
     execute(ctx) {
-      const msg = ctx.rawArgs || 'PRIDE AI Group Notice';
+      const msg = ctx.rawArgs || 'BWD-XMD Group Notice';
       return { text: msg, metadata: { action: 'hidetag' } };
     },
   },
@@ -327,7 +327,7 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
     name: 'owner',
     aliases: ['creator', 'devinfo'],
     category: 'OWNER',
-    description: 'Display BUSH BOT V3 generator bio and owner details.',
+    description: 'Display BWD-XMD V4 Owner & Developer bio and governance status.',
     usage: '.owner',
     execute() {
       const s = db.getSettings();
@@ -335,13 +335,13 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
       return {
         text: [
           '┏━━━━━━━━━━━━━━━━━━━━━━┓',
-          `👑 *${s.botName} — GENERATOR BIO*`,
+          `👑 *${s.botName} — OWNER & DEVELOPER*`,
           '┗━━━━━━━━━━━━━━━━━━━━━━┛',
-          `▣ Generator     : ${s.ownerName}`,
+          `▣ Owner & Dev   : ${s.ownerName} (BUSH)`,
           `◇ Phone Number  : ${s.ownerNumber || '0768832979'}`,
           `◇ Gmail         : ${s.ownerEmail || 'bushgeorge477@gmail.com'}`,
           `◇ Creation Date : ${s.createdDate || '2026/12/12'}`,
-          `◇ AI Brain      : ${s.ownerName} AI Brain`,
+          `◇ Assistant Mode: Away=${s.awayModeEnabled ? 'ACTIVE' : 'OFF'} (${(s.awayReplyMode || 'both').toUpperCase()})`,
           `◇ 10-Admin Area : ${admins.length} / ${s.maxBotAdmins || 10} Active Admins`,
           `◇ Access Mode   : ${s.mode.toUpperCase()}`,
           `◇ Unpaired Guard: ${s.autoWarnUnpairedEnabled ? 'ACTIVE' : 'OFF'}`,
@@ -440,36 +440,70 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
   },
   {
     name: 'away',
-    aliases: ['awaymode', 'awayai'],
+    aliases: ['awaymode', 'awayai', 'back'],
     category: 'OWNER',
-    description: 'Toggle Away GEORGE BUSH AI Brain so it answers questions when GEORGE BUSH is away.',
-    usage: '.away <on|off|status|set <message>>',
+    description: 'Start or stop the personal Away Assistant (.away to enable, .back to disable; supports text & voice modes).',
+    usage: '.away [on|off|text|voice|both|status|set <message>] | .back',
     ownerOnly: true,
     execute(ctx) {
-      const sub = (ctx.args[0] || 'status').toLowerCase();
       const s = db.getSettings();
+      if (ctx.invokedAlias === 'back') {
+        db.updateSettings({ awayModeEnabled: false });
+        return {
+          text: [
+            `◈ *WELCOME BACK, ${s.ownerName} (BUSH)*`,
+            '▣ Personal Away Assistant : *STOPPED (OFF)*',
+            '◇ Auto-answering has paused now that Owner & Developer BUSH is back online.',
+          ].join('\n'),
+        };
+      }
+
+      const sub = (ctx.args[0] || '').toLowerCase();
+      if (!sub || sub === 'on') {
+        const updated = db.updateSettings({ awayModeEnabled: true, aiBrainEnabled: true });
+        return {
+          text: [
+            `◈ *PERSONAL ASSISTANT ACTIVE — OWNER: ${updated.ownerName} (BUSH)*`,
+            `▣ Away Mode   : *ON*`,
+            `◇ Reply Mode  : *${(updated.awayReplyMode || 'both').toUpperCase()}* (text + voice)`,
+            `◇ Away Note   : ${updated.awayMessage}`,
+            `◇ Stop anytime with *${ctx.prefix}back* or *${ctx.prefix}away off*.`,
+          ].join('\n'),
+        };
+      }
+      if (sub === 'off') {
+        db.updateSettings({ awayModeEnabled: false });
+        return {
+          text: `◈ *PERSONAL AWAY ASSISTANT STOPPED*\nAuto-answering is now *OFF* until you run ${ctx.prefix}away again.`,
+        };
+      }
+      if (sub === 'text' || sub === 'voice' || sub === 'both') {
+        const updated = db.updateSettings({ awayModeEnabled: true, aiBrainEnabled: true, awayReplyMode: sub });
+        return {
+          text: `◈ *AWAY ASSISTANT MODE UPDATED*\nReply mode set to *${sub.toUpperCase()}* (Away Mode: *${updated.awayModeEnabled ? 'ON' : 'OFF'}*).`,
+        };
+      }
       if (sub === 'status') {
         return {
           text: [
-            `◈ *AWAY ${s.ownerName} AI BRAIN*`,
-            `▣ Away Mode: *${s.awayModeEnabled ? 'ON' : 'OFF'}*`,
-            `◇ AI Brain: *${s.aiBrainEnabled ? 'ON' : 'OFF'}*`,
-            `◇ Note: ${s.awayMessage}`,
+            `◈ *PERSONAL ASSISTANT — OWNER & DEV: ${s.ownerName} (BUSH)*`,
+            `▣ Away Mode  : *${s.awayModeEnabled ? 'ON' : 'OFF'}*`,
+            `◇ Reply Mode : *${(s.awayReplyMode || 'both').toUpperCase()}* (text | voice | both)`,
+            `◇ AI Brain   : *${s.aiBrainEnabled ? 'ON' : 'OFF'}*`,
+            `◇ Note       : ${s.awayMessage}`,
           ].join('\n'),
         };
       }
       if (sub === 'set') {
         const msg = ctx.args.slice(1).join(' ');
         if (!msg) return { text: `Usage: ${ctx.prefix}away set <your away note>`, isError: true };
-        db.updateSettings({ awayModeEnabled: true, awayMessage: msg });
-        return { text: `◈ *AWAY ${s.ownerName} AI BRAIN*\nAway mode enabled with note: "${msg}"` };
+        db.updateSettings({ awayModeEnabled: true, aiBrainEnabled: true, awayMessage: msg });
+        return { text: `◈ *AWAY ASSISTANT ACTIVATED*\nAway note saved: "${msg}"` };
       }
-      if (sub !== 'on' && sub !== 'off') {
-        return { text: `Usage: ${ctx.prefix}away <on|off|status|set <message>>`, isError: true };
-      }
-      const next = sub === 'on';
-      db.updateSettings({ awayModeEnabled: next });
-      return { text: `◈ *AWAY ${s.ownerName} AI BRAIN*\nAway AI responses are now *${next ? 'ON' : 'OFF'}*.` };
+      return {
+        text: `Usage: ${ctx.prefix}away [on|off|text|voice|both|status|set <message>] or ${ctx.prefix}back`,
+        isError: true,
+      };
     },
   },
   {
@@ -667,22 +701,22 @@ export const groupAndOwnerAndSettingsCommands: BotCommand[] = [
     name: 'settings',
     aliases: ['config'],
     category: 'SETTINGS',
-    description: 'Display active PRIDE AI bot preferences and flags.',
+    description: 'Display active BWD-XMD V4 bot preferences and flags.',
     usage: '.settings',
     execute() {
       const s = db.getSettings();
       return {
         text: [
-          '◈ *PRIDE AI SETTINGS*',
+          '◈ *BWD-XMD V4 SETTINGS*',
           `◇ Mode: ${s.mode.toUpperCase()} · Maintenance: ${s.maintenanceMode ? 'ON' : 'OFF'}`,
           `◇ Prefix: ${s.prefix}`,
-          `◇ AI Provider: ${s.activeAiProvider.toUpperCase()} · AI Brain: ${s.aiBrainEnabled ? 'ON' : 'OFF'}`,
+          `◇ AI Provider: ${s.activeAiProvider.toUpperCase()} · Away Assistant: ${s.awayModeEnabled ? `ON (${(s.awayReplyMode || 'both').toUpperCase()})` : 'OFF'}`,
           `◇ Menu Audio: ${s.audioEnabled ? 'ON' : 'OFF'} · Command Audio: ${s.commandAudioEnabled ? 'ON' : 'OFF'}`,
           `◇ Auto Typing: ${s.autoTypingEnabled ? 'ON' : 'OFF'}`,
           `◇ Auto React: ${s.autoReactEnabled ? `ON (${s.autoReactMode === 'random' ? 'RANDOM' : s.autoReactEmoji})` : 'OFF'}`,
           `◇ Status React: ${s.statusReactEnabled ? `ON (${s.statusReactEmoji})` : 'OFF'} · Status Save: ${s.statusSaveEnabled ? 'ON' : 'OFF'}`,
           `◇ Anti-Link: ${s.antiLinkEnabled ? 'ON' : 'OFF'} · Anti-Spam: ${s.antiSpamEnabled ? 'ON' : 'OFF'}`,
-          `◇ Anti-Delete: ${s.antiDeleteEnabled ? 'ON' : 'OFF'} · Anti-Call: ${s.antiCallEnabled ? 'ON' : 'OFF'}`,
+          `◇ Anti-Delete: ${s.antiDeleteEnabled ? `ON (Chat Recovery: ${s.antiDeleteSendToChat !== false ? 'YES' : 'NO'})` : 'OFF'} · Anti-Call: ${s.antiCallEnabled ? 'ON' : 'OFF'}`,
         ].join('\n'),
       };
     },

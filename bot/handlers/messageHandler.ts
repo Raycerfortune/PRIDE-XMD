@@ -1,11 +1,16 @@
 import fs from 'fs';
 import path from 'path';
-import type { proto, WAMessage, WAMessageUpdate, WASocket } from '@whiskeysockets/baileys';
-import { evaluateAndRespondBrain } from '../lib/aiProvider.js';
+import { downloadMediaMessage, type proto, type WAMessage, type WAMessageUpdate, type WASocket } from '@whiskeysockets/baileys';
+import { evaluateAndRespondBrain, synthesizeVoiceNote } from '../lib/aiProvider.js';
 import { antiDeleteService } from '../lib/antiDeleteService.js';
 import { audioManager } from '../lib/audioManager.js';
 import { db } from '../lib/database.js';
+import { formatDurationSec } from '../lib/mediaDownloader.js';
 import { menuStateManager } from '../lib/menuStateManager.js';
+import {
+  hasPendingDownloadChoice,
+  resolvePendingDownloadChoice,
+} from '../lib/smartDownloadEngine.js';
 import { isOwnerPhoneNumber, SlidingRateLimiter } from '../lib/utilities.js';
 import { executeCommandText } from './commandHandler.js';
 
@@ -207,18 +212,47 @@ export async function handleIncomingWhatsAppMessage(
 
       const acceptedPrefixes = settings.acceptedPrefixes?.length ? settings.acceptedPrefixes : ['.', '!'];
       const matchesPrefix = acceptedPrefixes.some((p) => p && text.startsWith(p));
+      const directMediaType = detectMediaType(m.message) || (m.message.stickerMessage ? 'image' : null);
 
-      // Privacy-conscious Anti-Delete preservation (AES-256-GCM encrypted at rest, retention-bounded)
-      if (!isFromSelf && settings.antiDeleteEnabled && text && m.key.id) {
+      // Anti-Delete preservation: capture text AND ephemeral media buffer for direct in-chat/DM recovery + encrypted vault
+      if (!isFromSelf && settings.antiDeleteEnabled && m.key.id && (text || directMediaType)) {
+        const adType = m.message.stickerMessage ? 'sticker' : directMediaType || 'text';
         antiDeleteService.captureIncomingMessage({
           messageId: m.key.id,
           sessionPhone,
           chatJid: remoteJid,
           sender: senderDigits,
           senderName: m.pushName || senderDigits,
-          mediaType: detectMediaType(m.message) || 'text',
+          mediaType: adType,
           text,
         });
+
+        if (directMediaType && m.message) {
+          const msgKeyId = m.key.id;
+          const mime =
+            m.message.imageMessage?.mimetype ||
+            m.message.videoMessage?.mimetype ||
+            m.message.audioMessage?.mimetype ||
+            m.message.documentMessage?.mimetype ||
+            m.message.stickerMessage?.mimetype ||
+            'application/octet-stream';
+          const docName = m.message.documentMessage?.fileName || undefined;
+          void downloadMediaMessage(m, 'buffer', {})
+            .then((buf) => {
+              if (Buffer.isBuffer(buf) && buf.byteLength > 0) {
+                antiDeleteService.captureIncomingMediaBuffer(msgKeyId, {
+                  mediaType: adType as 'image' | 'video' | 'audio' | 'document' | 'sticker',
+                  buffer: buf,
+                  mimeType: mime,
+                  fileName: docName || undefined,
+                  caption: text || undefined,
+                });
+              }
+            })
+            .catch(() => {
+              // Ignore expired or undecryptable media frames
+            });
+        }
       }
 
       // Unknown / first-time DM contact detection + configurable welcome reply
@@ -291,7 +325,43 @@ export async function handleIncomingWhatsAppMessage(
 
       if (!text && !isMenuNavigationReply) continue;
 
-      // Handle non-command messages (Moderation + Smart Away AI Brain)
+      // Check interactive 1-4 selection for disambiguated 20-source downloads
+      if (!matchesPrefix && /^[1-4]$/.test(lowerText) && hasPendingDownloadChoice(remoteJid, senderDigits)) {
+        const resolved = await resolvePendingDownloadChoice(remoteJid, senderDigits, Number(lowerText));
+        if (resolved && resolved.status === 'downloaded') {
+          const r = resolved.result;
+          const cap = [
+            `◈ *BWD-XMD V4 — EXACT SELECTION DELIVERED*`,
+            `▣ Title  : ${r.title}`,
+            `◇ Creator: ${r.artist}`,
+            r.durationSec ? `◇ Duration: ${formatDurationSec(r.durationSec)}` : '',
+            `◇ Source : ${r.sourceLabel} (${Math.round(r.matchScore * 100)}% Verified)`,
+          ]
+            .filter(Boolean)
+            .join('\n');
+          if (r.mediaKind === 'audio') {
+            await sock.sendMessage(remoteJid, { text: cap }, { quoted: m });
+            await sock.sendMessage(remoteJid, { audio: r.buffer, mimetype: r.mimeType, ptt: false }, { quoted: m });
+          } else if (r.mediaKind === 'video' || (r.mediaKind === 'gif' && r.mimeType === 'video/mp4')) {
+            await sock.sendMessage(
+              remoteJid,
+              { video: r.buffer, mimetype: r.mimeType, caption: cap, gifPlayback: r.mediaKind === 'gif' },
+              { quoted: m }
+            );
+          } else if (r.mediaKind === 'image') {
+            await sock.sendMessage(remoteJid, { image: r.buffer, caption: cap }, { quoted: m });
+          } else {
+            await sock.sendMessage(
+              remoteJid,
+              { document: r.buffer, mimetype: r.mimeType, fileName: r.fileName, caption: cap },
+              { quoted: m }
+            );
+          }
+          continue;
+        }
+      }
+
+      // Handle non-command messages (Moderation + Personal Away Assistant in Text & Voice modes)
       if (!matchesPrefix && !isMenuNavigationReply) {
         if (isGroup && !isFromSelf) {
           if (settings.antiLinkEnabled && /https?:\/\/chat\.whatsapp\.com\//i.test(text)) {
@@ -318,29 +388,27 @@ export async function handleIncomingWhatsAppMessage(
           }
         }
 
-        // Smart Away AI Brain: answers questions when GEORGE BUSH is away or directly asked
-        const lastActive = lastOwnerActivityByChat.get(remoteJid) || 0;
-        const ownerRecentlyActiveInChat = Date.now() - lastActive < 60_000;
-        const shouldInvokeAwayBrain =
-          settings.aiBrainEnabled &&
+        // Personal Away Assistant: runs whenever BUSH activates .away and stops cleanly when BUSH uses .back
+        const shouldInvokeAwayAssistant =
+          Boolean(settings.awayModeEnabled) &&
+          Boolean(settings.aiBrainEnabled) &&
           !isFromSelf &&
-          text.length >= 3 &&
-          (!ownerRecentlyActiveInChat || settings.awayModeEnabled) &&
+          text.length >= 2 &&
           brainReplyLimiter.check(remoteJid).allowed;
 
-        if (shouldInvokeAwayBrain) {
+        if (shouldInvokeAwayAssistant) {
           const contextInfo = m.message.extendedTextMessage?.contextInfo;
           const botDigits = sock.user?.id?.split('@')[0]?.split(':')[0] || sessionPhone;
           const isMentioned = Boolean(contextInfo?.mentionedJid?.some((j) => j.includes(botDigits)));
           const isReplyToBot = Boolean(contextInfo?.participant && contextInfo.participant.includes(botDigits));
-          const mentionsPride = /\bpride\b/i.test(text);
-          const isDirectMentionOrReply = !isGroup || isMentioned || isReplyToBot || mentionsPride;
-          const looksLikeQuestion =
+          const mentionsOwnerOrBot = /\b(bwd|bwd-xmd|bush|george bush|pride)\b/i.test(text);
+          const isDirectMentionOrReply = !isGroup || isMentioned || isReplyToBot || mentionsOwnerOrBot;
+          const looksLikeQuestionOrGreeting =
             isDirectMentionOrReply ||
             /\?$/.test(text) ||
-            /^(what|why|how|when|where|who|explain|can you|could you|hi|hello|hey)\b/i.test(text);
+            /^(what|why|how|when|where|who|explain|can you|could you|hi|hello|hey|habari|mambo)\b/i.test(text);
 
-          if (looksLikeQuestion) {
+          if (looksLikeQuestionOrGreeting) {
             const quotedMsg = contextInfo?.quotedMessage;
             const quotedText = extractTextFromMessage(quotedMsg) || undefined;
             const decision = await evaluateAndRespondBrain({
@@ -354,14 +422,36 @@ export async function handleIncomingWhatsAppMessage(
               awayMessage: settings.awayMessage,
             });
             if (decision.shouldRespond && decision.answer) {
+              const replyMode = settings.awayReplyMode || 'both';
               if (settings.autoTypingEnabled) {
                 try {
-                  await sock.sendPresenceUpdate('composing', remoteJid);
+                  await sock.sendPresenceUpdate(replyMode === 'voice' ? 'recording' : 'composing', remoteJid);
                 } catch {
                   // ignore presence error
                 }
               }
-              await sock.sendMessage(remoteJid, { text: decision.answer }, { quoted: m });
+
+              let voiceSent = false;
+              if (replyMode === 'voice' || replyMode === 'both') {
+                const tts = await synthesizeVoiceNote(decision.answer);
+                if (tts.ok && tts.buffer) {
+                  try {
+                    await sock.sendMessage(
+                      remoteJid,
+                      { audio: tts.buffer, mimetype: tts.mime || 'audio/wav', ptt: true },
+                      { quoted: m }
+                    );
+                    voiceSent = true;
+                  } catch {
+                    // Fallback cleanly to text
+                  }
+                }
+              }
+
+              if (replyMode === 'text' || replyMode === 'both' || !voiceSent) {
+                await sock.sendMessage(remoteJid, { text: decision.answer }, { quoted: m });
+              }
+
               if (settings.autoTypingEnabled) {
                 try {
                   await sock.sendPresenceUpdate('paused', remoteJid);
@@ -457,7 +547,7 @@ export async function handleIncomingWhatsAppMessage(
         }
       }
 
-      // Deliver native WhatsApp poll if returned
+      // Deliver native WhatsApp poll, document, video/GIF, image, or text
       if (result.poll) {
         await sock.sendMessage(
           remoteJid,
@@ -470,9 +560,20 @@ export async function handleIncomingWhatsAppMessage(
           },
           { quoted: m }
         );
+      } else if (result.documentBuffer) {
+        await sock.sendMessage(
+          remoteJid,
+          {
+            document: result.documentBuffer,
+            mimetype: result.documentMime || 'application/octet-stream',
+            fileName: result.documentFileName || 'bwd_xmd_file.bin',
+            caption: result.text,
+          },
+          { quoted: m }
+        );
       } else if (result.videoBuffer) {
         const videoName =
-          typeof result.metadata?.fileName === 'string' ? result.metadata.fileName : 'bushbot_video.mp4';
+          typeof result.metadata?.fileName === 'string' ? result.metadata.fileName : 'bwd_xmd_video.mp4';
         const videoMime = result.videoMime || 'video/mp4';
         if (result.videoBuffer.byteLength > 16 * 1024 * 1024) {
           await sock.sendMessage(
@@ -493,6 +594,7 @@ export async function handleIncomingWhatsAppMessage(
                 video: result.videoBuffer,
                 mimetype: videoMime,
                 caption: result.text,
+                ...(result.gifPlayback ? { gifPlayback: true } : {}),
               },
               { quoted: m }
             );
@@ -578,10 +680,10 @@ export async function handleIncomingWhatsAppMessage(
         await sock.sendMessage(remoteJid, { text: result.text, ...(mentions ? { mentions } : {}) }, { quoted: m });
       }
 
-      // Deliver full downloaded song/audio buffer directly
+      // Deliver full downloaded song/audio buffer or voice note directly
       if (result.audioBuffer) {
         const audioName =
-          typeof result.metadata?.fileName === 'string' ? result.metadata.fileName : 'bushbot_audio.mp3';
+          typeof result.metadata?.fileName === 'string' ? result.metadata.fileName : 'bwd_xmd_audio.mp3';
         const audioMime = result.audioMime || 'audio/mpeg';
         if (result.audioBuffer.byteLength > 16 * 1024 * 1024) {
           await sock.sendMessage(
@@ -600,7 +702,7 @@ export async function handleIncomingWhatsAppMessage(
               {
                 audio: result.audioBuffer,
                 mimetype: audioMime,
-                ptt: false,
+                ptt: Boolean(result.ptt),
               },
               { quoted: m }
             );
@@ -710,18 +812,65 @@ export async function handleDeletedMessagesUpdate(
       const revokedId = protoMsg?.key?.id || item.key?.id || '';
       const participant = item.key?.participant || remoteJid;
       const actor = participant.split('@')[0]?.split(':')[0] || participant;
-      const matched = revokedId ? antiDeleteService.markMessageDeleted(revokedId, actor) : null;
+      const recovered = revokedId
+        ? antiDeleteService.recoverDeletedMessage(revokedId, actor)
+        : { record: null, decryptedContent: '', media: null };
 
       db.addLog({
         level: 'info',
         source: 'automation',
         phone: sessionPhone,
-        message: matched
-          ? `Anti-delete captured revocation by +${actor} in ${remoteJid} (encrypted record retained for audit-logged admin review).`
+        message: recovered.record
+          ? `Anti-delete recovered ${recovered.media ? recovered.media.mediaType : 'text'} revoked by +${actor} in ${remoteJid}.`
           : `Anti-delete noticed revocation by +${actor} in ${remoteJid} (message not previously received by live socket).`,
       });
+
+      const sendToChat = settings.antiDeleteSendToChat !== false;
+      if (sendToChat && recovered.media) {
+        const m = recovered.media;
+        const caption = [
+          `◈ *BWD-XMD ANTI-DELETE RECOVERY*`,
+          `▣ Sender: +${actor}`,
+          m.caption ? `◇ Caption: ${m.caption}` : recovered.decryptedContent && !recovered.decryptedContent.startsWith('[') ? `◇ Text: ${recovered.decryptedContent}` : '',
+        ]
+          .filter(Boolean)
+          .join('\n');
+
+        if (m.mediaType === 'image') {
+          await sock.sendMessage(remoteJid, { image: m.buffer, mimetype: m.mimeType, caption });
+        } else if (m.mediaType === 'video') {
+          await sock.sendMessage(remoteJid, { video: m.buffer, mimetype: m.mimeType, caption });
+        } else if (m.mediaType === 'sticker') {
+          await sock.sendMessage(remoteJid, { sticker: m.buffer });
+          await sock.sendMessage(remoteJid, { text: caption });
+        } else if (m.mediaType === 'audio') {
+          await sock.sendMessage(remoteJid, { text: caption });
+          await sock.sendMessage(remoteJid, { audio: m.buffer, mimetype: m.mimeType, ptt: false });
+        } else {
+          await sock.sendMessage(remoteJid, {
+            document: m.buffer,
+            mimetype: m.mimeType,
+            fileName: m.fileName || 'recovered_file',
+            caption,
+          });
+        }
+        continue;
+      }
+
+      if (sendToChat && recovered.decryptedContent) {
+        await sock.sendMessage(remoteJid, {
+          text: [
+            `◈ *BWD-XMD ANTI-DELETE RECOVERED*`,
+            `▣ Sender: +${actor}`,
+            `◇ Deleted Message:`,
+            recovered.decryptedContent,
+          ].join('\n'),
+        });
+        continue;
+      }
+
       await sock.sendMessage(remoteJid, {
-        text: `◈ *BWD-XMD ANTI-DELETE NOTICE*\nA message from +${actor} was revoked. Authorized administrators may inspect retained encrypted logs inside the Admin Vault.`,
+        text: `◈ *BWD-XMD ANTI-DELETE NOTICE*\nA message from +${actor} was deleted before this bot received its payload.`,
       });
     } catch {
       // ignore anti-delete notification errors

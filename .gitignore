@@ -34,14 +34,11 @@ tmp/
 *.tmp
 *.bak
 
-# Runtime & bulky media assets (keep .gitkeep directories tracked)
+# Runtime & bulky media assets
 media/welcome/
-media/audio/*
-!media/audio/.gitkeep
-media/menus/*
-!media/menus/.gitkeep
-media/videos/*
-!media/videos/.gitkeep
+media/audio/
+media/menus/
+media/videos/
 public/assets/aistudio/
 
 # Local workspace & OS metadata

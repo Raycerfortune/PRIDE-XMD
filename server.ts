@@ -26,6 +26,13 @@ import { menuMediaManager } from './bot/lib/menuMediaManager.js';
 import { SECURITY_CRITICAL_OWNER_COMMANDS } from './bot/lib/permissions.js';
 import { sessionManager } from './bot/lib/sessionManager.js';
 import {
+  cancelDownloadJob,
+  getDownloadJobs,
+  inspectSmartDownload,
+  listSourceAdaptersStatus,
+  type DownloadMediaKind,
+} from './bot/lib/smartDownloadEngine.js';
+import {
   formatEatDateTime,
   formatUptime,
   isOwnerPhoneNumber,
@@ -972,11 +979,12 @@ export async function createBwdXmdApp() {
     );
     res.json({
       enabled: settings.antiDeleteEnabled,
+      sendToChat: settings.antiDeleteSendToChat !== false,
       encryptAtRest: settings.antiDeleteEncryptAtRest,
       retentionDays: settings.antiDeleteRetentionDays,
       records,
       privacyDisclosure:
-        'Only messages delivered while the WhatsApp socket is active are retained with AES-256-GCM encryption and automatic expiry. Every admin inspection writes an immutable audit log entry.',
+        'Only messages delivered while the WhatsApp socket is active are retained with AES-256-GCM encryption and automatic expiry. When in-chat recovery is active, deleted text and media are re-sent directly to the originating chat/DM.',
     });
   });
 
@@ -1202,6 +1210,9 @@ export async function createBwdXmdApp() {
       typeof result.metadata?.fileName === 'string' ? result.metadata.fileName : 'bwd_xmd_audio.mp3';
     const videoFileName =
       typeof result.metadata?.fileName === 'string' ? result.metadata.fileName : 'bwd_xmd_video.mp4';
+    const documentFileName =
+      result.documentFileName ||
+      (typeof result.metadata?.fileName === 'string' ? result.metadata.fileName : 'bwd_xmd_document.bin');
 
     const audioUrl = result.audioBuffer
       ? storeConsoleMedia(result.audioBuffer, result.audioMime || 'audio/mpeg', audioFileName)
@@ -1211,6 +1222,10 @@ export async function createBwdXmdApp() {
 
     const videoUrl = result.videoBuffer
       ? storeConsoleMedia(result.videoBuffer, result.videoMime || 'video/mp4', videoFileName)
+      : undefined;
+
+    const documentUrl = result.documentBuffer
+      ? storeConsoleMedia(result.documentBuffer, result.documentMime || 'application/octet-stream', documentFileName)
       : undefined;
 
     res.json({
@@ -1227,6 +1242,11 @@ export async function createBwdXmdApp() {
       videoMime: result.videoMime,
       videoTitle: typeof result.metadata?.title === 'string' ? result.metadata.title : undefined,
       videoSizeBytes: result.videoBuffer?.byteLength,
+      gifPlayback: Boolean(result.gifPlayback),
+      documentUrl,
+      documentMime: result.documentMime,
+      documentFileName: result.documentBuffer ? documentFileName : undefined,
+      documentSizeBytes: result.documentBuffer?.byteLength,
       hasAudioBuffer: Boolean(result.audioBuffer),
       hasVideoBuffer: Boolean(result.videoBuffer),
       poll: result.poll || null,
@@ -1319,7 +1339,40 @@ export async function createBwdXmdApp() {
       failedCount: logs.filter((l) => l.status === 'failed').length,
       totalMb: Number((totalBytes / (1024 * 1024)).toFixed(2)),
       cacheStats: getMediaCacheStats(),
+      sources: listSourceAdaptersStatus(),
+      activeJobs: getDownloadJobs(),
     });
+  });
+
+  app.get('/api/downloads/sources', requireDashboardAuth('admin'), (_req, res) => {
+    res.json({
+      sources: listSourceAdaptersStatus(),
+      activeJobs: getDownloadJobs(),
+    });
+  });
+
+  app.post('/api/downloads/inspect', requireDashboardAuth('admin'), async (req, res) => {
+    const body = req.body as { query?: string; kind?: string };
+    const query = (body.query || '').trim().slice(0, 260);
+    if (!query) {
+      res.status(400).json({ error: 'Provide a search query or URL to inspect across the 20 sources.' });
+      return;
+    }
+    const allowedKinds: DownloadMediaKind[] = ['audio', 'video', 'image', 'gif', 'document'];
+    const kind: DownloadMediaKind = allowedKinds.includes(body.kind as DownloadMediaKind)
+      ? (body.kind as DownloadMediaKind)
+      : 'audio';
+    const inspection = await inspectSmartDownload(query, kind);
+    res.json(inspection);
+  });
+
+  app.post('/api/downloads/jobs/:id/cancel', requireDashboardAuth('admin'), (req: AuthenticatedRequest, res) => {
+    const jobId = (req.params.id || '').trim();
+    const cancelled = cancelDownloadJob(jobId);
+    if (cancelled) {
+      db.addAuditLog(req.dashboardAuth?.actor || 'admin', 'DOWNLOAD_JOB_CANCEL', jobId);
+    }
+    res.json({ cancelled, activeJobs: getDownloadJobs() });
   });
 
   app.get('/api/media/library', requireDashboardAuth('admin'), (_req, res) => {
@@ -1426,6 +1479,13 @@ export async function createBwdXmdApp() {
       deepseekConfigured: Boolean(process.env.DEEPSEEK_API_KEY),
       grokConfigured: Boolean(process.env.GROK_API_KEY),
       mistralConfigured: Boolean(process.env.MISTRAL_API_KEY),
+      pixabayConfigured: Boolean(process.env.PIXABAY_API_KEY),
+      pexelsConfigured: Boolean(process.env.PEXELS_API_KEY),
+      unsplashConfigured: Boolean(process.env.UNSPLASH_ACCESS_KEY),
+      giphyConfigured: Boolean(process.env.GIPHY_API_KEY),
+      tenorConfigured: Boolean(process.env.TENOR_API_KEY),
+      jamendoConfigured: Boolean(process.env.JAMENDO_CLIENT_ID),
+      githubTokenConfigured: Boolean(process.env.GITHUB_TOKEN),
       antiDeleteKeyConfigured: Boolean(process.env.ANTI_DELETE_ENCRYPTION_KEY),
       welcomeMediaDir: process.env.WELCOME_MEDIA_DIR || 'media/welcome',
       whatsappCloudApiConfigured: Boolean(process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
@@ -1561,6 +1621,9 @@ export async function createBwdXmdApp() {
     if (typeof body.autoReplyEnabled === 'boolean') safePatch.autoReplyEnabled = body.autoReplyEnabled;
     if (typeof body.aiBrainEnabled === 'boolean') safePatch.aiBrainEnabled = body.aiBrainEnabled;
     if (typeof body.awayModeEnabled === 'boolean') safePatch.awayModeEnabled = body.awayModeEnabled;
+    if (body.awayReplyMode === 'text' || body.awayReplyMode === 'voice' || body.awayReplyMode === 'both') {
+      safePatch.awayReplyMode = body.awayReplyMode;
+    }
     if (typeof body.awayMessage === 'string' && body.awayMessage.trim()) {
       safePatch.awayMessage = body.awayMessage.trim().slice(0, 220);
     }
@@ -1607,6 +1670,7 @@ export async function createBwdXmdApp() {
       safePatch.antiFloodLimit = Math.round(body.antiFloodLimit);
     }
     if (typeof body.antiDeleteEnabled === 'boolean') safePatch.antiDeleteEnabled = body.antiDeleteEnabled;
+    if (typeof body.antiDeleteSendToChat === 'boolean') safePatch.antiDeleteSendToChat = body.antiDeleteSendToChat;
     if (typeof body.antiDeleteRetentionDays === 'number' && body.antiDeleteRetentionDays >= 1 && body.antiDeleteRetentionDays <= 90) {
       safePatch.antiDeleteRetentionDays = Math.round(body.antiDeleteRetentionDays);
     }

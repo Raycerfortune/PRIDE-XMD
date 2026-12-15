@@ -124,6 +124,7 @@ const LEGACY_ALIASES: Record<string, string[]> = {
   support: ['report', 'contact'],
   pairlist: ['connection'],
   list: ['commands'],
+  away: ['awaymode', 'awayai', 'back'],
 };
 
 let initialized = false;

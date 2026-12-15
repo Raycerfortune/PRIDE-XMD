@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Download, Film, Loader2, Play, Send, Volume2 } from 'lucide-react';
+import { ArrowLeft, Download, FileArchive, Film, Loader2, Play, Send, Volume2 } from 'lucide-react';
 import type { ConsoleOutput } from '../types';
 
 interface Props {
@@ -9,14 +9,14 @@ interface Props {
 
 const QUICK_COMMANDS = [
   '.menu',
-  '.list',
+  '.away status',
+  '.dlstats',
   '.song Burna Boy',
   '.video space',
+  '.archive',
+  '.tts Welcome to BWD-XMD V4',
   '.status',
-  '.aistats',
-  '.security',
-  '.botadmins',
-  '.away status',
+  '.antidelete status',
   '.ai Explain how TLS certificates work',
 ];
 
@@ -66,6 +66,11 @@ export const LiveConsoleView: React.FC<Props> = ({ authToken, initialCommand }) 
         videoMime: data.videoMime,
         videoTitle: data.videoTitle,
         videoSizeBytes: data.videoSizeBytes,
+        gifPlayback: Boolean(data.gifPlayback),
+        documentUrl: data.documentUrl,
+        documentMime: data.documentMime,
+        documentFileName: data.documentFileName,
+        documentSizeBytes: data.documentSizeBytes,
         hasAudioBuffer: Boolean(data.hasAudioBuffer),
         hasVideoBuffer: Boolean(data.hasVideoBuffer),
         menuView: data.menuView || null,
@@ -168,11 +173,11 @@ export const LiveConsoleView: React.FC<Props> = ({ authToken, initialCommand }) 
                   <div className="flex items-center justify-between gap-2 text-xs text-[#C0C0C0]">
                     <span className="inline-flex items-center gap-1.5 text-white font-medium">
                       <Film className="w-4 h-4 text-[#00E5FF]" />
-                      {item.videoTitle || 'Full Video Attachment'}
+                      {item.videoTitle || (item.gifPlayback ? 'Animated GIF / Loop' : 'Full Video Attachment')}
                     </span>
                     <div className="flex items-center gap-3">
                       {item.videoSizeBytes ? (
-                        <span className="font-mono text-[11px] text-[#39FF14]">
+                        <span className="font-mono text-[11px] text-[#39FF14] tabular-nums">
                           {(item.videoSizeBytes / 1024 / 1024).toFixed(2)} MB
                         </span>
                       ) : null}
@@ -188,10 +193,41 @@ export const LiveConsoleView: React.FC<Props> = ({ authToken, initialCommand }) 
                   </div>
                   <video
                     src={item.videoUrl}
-                    controls
+                    controls={!item.gifPlayback}
+                    autoPlay={Boolean(item.gifPlayback)}
+                    loop={Boolean(item.gifPlayback)}
+                    muted={Boolean(item.gifPlayback)}
+                    playsInline
                     preload="metadata"
                     className="w-full max-h-80 rounded bg-black"
                   />
+                </div>
+              )}
+
+              {item.documentUrl && (
+                <div className="rounded-lg border border-white/15 bg-[#050510] px-4 py-3 flex flex-wrap items-center justify-between gap-3 max-w-xl">
+                  <div className="flex items-center gap-2.5 text-xs min-w-0">
+                    <FileArchive className="w-4 h-4 text-[#00E5FF] shrink-0" />
+                    <div className="min-w-0">
+                      <p className="font-medium text-white truncate">
+                        {item.documentFileName || 'Verified Document Attachment'}
+                      </p>
+                      <p className="font-mono text-[11px] text-[#C0C0C0]/75 tabular-nums">
+                        {item.documentMime || 'application/octet-stream'}
+                        {item.documentSizeBytes
+                          ? ` · ${(item.documentSizeBytes / 1024 / 1024).toFixed(2)} MB`
+                          : ''}
+                      </p>
+                    </div>
+                  </div>
+                  <a
+                    href={item.documentUrl}
+                    download={item.documentFileName || true}
+                    className="px-3 py-1.5 rounded-md bg-[#00E5FF] text-[#050510] text-xs font-semibold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span>Download File</span>
+                  </a>
                 </div>
               )}
 

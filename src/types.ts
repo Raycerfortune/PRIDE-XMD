@@ -137,6 +137,7 @@ export interface BotSettings {
   autoReplyEnabled: boolean;
   aiBrainEnabled: boolean;
   awayModeEnabled: boolean;
+  awayReplyMode?: 'text' | 'voice' | 'both';
   awayMessage: string;
   aiConfidenceThreshold: number;
   aiResponseMode: 'concise' | 'balanced' | 'detailed' | 'bilingual' | 'technical';
@@ -162,6 +163,7 @@ export interface BotSettings {
   antiFloodEnabled: boolean;
   antiFloodLimit: number;
   antiDeleteEnabled: boolean;
+  antiDeleteSendToChat?: boolean;
   antiDeleteRetentionDays?: number;
   antiDeleteEncryptAtRest?: boolean;
   antiCallEnabled: boolean;
@@ -236,6 +238,11 @@ export interface ConsoleOutput {
   videoMime?: string;
   videoTitle?: string;
   videoSizeBytes?: number;
+  gifPlayback?: boolean;
+  documentUrl?: string;
+  documentMime?: string;
+  documentFileName?: string;
+  documentSizeBytes?: number;
   hasAudioBuffer?: boolean;
   hasVideoBuffer?: boolean;
   menuView?: ConsoleMenuView | null;
@@ -361,12 +368,16 @@ export interface AntiDeleteRecordView {
 
 export interface DownloadLogEntry {
   id: string;
+  jobId?: string;
   command: string;
   queryOrUrl: string;
-  mediaKind: 'audio' | 'video' | 'document';
+  mediaKind: 'audio' | 'video' | 'image' | 'gif' | 'document';
   title: string;
   sizeBytes: number;
   sourceLabel: string;
+  adapterId?: string;
+  matchScore?: number;
+  mimeType?: string;
   status: 'success' | 'failed';
   error?: string;
   timestamp: number;

@@ -220,7 +220,7 @@ export const v3DevAdminAndUtilsCommands: BotCommand[] = [
     name: 'status',
     aliases: ['sysstatus'],
     category: 'OTHERS',
-    description: 'Comprehensive BUSH BOT V3 live status across sessions, commands, media, and AI.',
+    description: 'Comprehensive BWD-XMD V4 live status across sessions, commands, media, and AI.',
     usage: '.status',
     execute() {
       const s = db.getSettings();
@@ -230,9 +230,9 @@ export const v3DevAdminAndUtilsCommands: BotCommand[] = [
       return {
         text: [
           '┏━━━━━━━━━━━━━━━━━━━━━━┓',
-          '⚡ 𝐁𝐔𝐒𝐇 𝐁𝐎𝐓 𝐕𝟑 — 𝐒𝐓𝐀𝐓𝐔𝐒',
+          '⚡ 𝐁𝐖𝐃-𝐗𝐌𝐃 𝐕𝟒 — 𝐒𝐓𝐀𝐓𝐔𝐒',
           '┗━━━━━━━━━━━━━━━━━━━━━━┛',
-          `▣ Release: v${s.version} · Generator: ${s.ownerName}`,
+          `▣ Release: v${s.version} · Owner & Developer: ${s.ownerName}`,
           `◇ Mode: ${s.mode.toUpperCase()} · Uptime: ${formatUptime(Date.now() - BOT_STARTED_AT)}`,
           `◇ Commands: ${commandRegistry.count} Plugins`,
           `◇ Sessions: ${connected} Connected / ${sessions.length} Registered`,
@@ -431,7 +431,7 @@ export const v3DevAdminAndUtilsCommands: BotCommand[] = [
     name: 'update',
     aliases: ['checkupdate'],
     category: 'OTHERS',
-    description: 'Check BUSH BOT V3 release version and active subsystem integrity.',
+    description: 'Check BWD-XMD V4 release version and active subsystem integrity.',
     usage: '.update',
     execute() {
       const s = db.getSettings();
@@ -440,7 +440,7 @@ export const v3DevAdminAndUtilsCommands: BotCommand[] = [
           `◈ *${s.botName} RELEASE STATUS*`,
           `▣ Current Build: v${s.version}`,
           `◇ Active Plugins: ${commandRegistry.count}`,
-          '◇ Status: Up to date on V3 Architecture (Baileys + Gemini + RBAC + Render Ready).',
+          '◇ Status: Up to date on V4 Architecture (Baileys + Gemini + 20-Source Engine + RBAC).',
         ].join('\n'),
       };
     },
@@ -449,7 +449,7 @@ export const v3DevAdminAndUtilsCommands: BotCommand[] = [
     name: 'dependencies',
     aliases: ['deps'],
     category: 'OTHERS',
-    description: 'Inspect core npm package versions running BUSH BOT V3.',
+    description: 'Inspect core npm package versions running BWD-XMD V4.',
     usage: '.dependencies',
     execute() {
       try {

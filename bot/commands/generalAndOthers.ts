@@ -192,7 +192,7 @@ export const generalAndOthersCommands: BotCommand[] = [
     name: 'categories',
     aliases: ['cat', 'cats'],
     category: 'GENERAL',
-    description: 'Display all PRIDE AI command categories and counts.',
+    description: 'Display all BWD-XMD V4 command categories and counts.',
     usage: '.categories',
     execute() {
       return { text: generateCategoryDirectory() };
@@ -202,7 +202,7 @@ export const generalAndOthersCommands: BotCommand[] = [
     name: 'botinfo',
     aliases: ['info'],
     category: 'GENERAL',
-    description: 'View live PRIDE AI runtime, plugin count, and session status.',
+    description: 'View live BWD-XMD V4 runtime, plugin count, and session status.',
     usage: '.botinfo',
     execute() {
       const settings = db.getSettings();
@@ -215,7 +215,7 @@ export const generalAndOthersCommands: BotCommand[] = [
           '┗━━━━━━━━━━━━━━━━━━━━━━┛',
           `◇ Name: ${settings.botName}`,
           `◇ Version: ${settings.version}`,
-          `◇ Generator / Owner: ${settings.ownerName}`,
+          `◇ Owner & Developer: ${settings.ownerName} (BUSH)`,
           `◇ Phone Number: ${settings.ownerNumber}`,
           `◇ Gmail: ${settings.ownerEmail}`,
           `◇ Creation Date: ${settings.createdDate}`,
@@ -233,7 +233,7 @@ export const generalAndOthersCommands: BotCommand[] = [
     name: 'about',
     aliases: ['prideai'],
     category: 'GENERAL',
-    description: 'Read about BUSH BOT V3 creator bio, architecture, and media rotation.',
+    description: 'Read about BWD-XMD V4 creator bio, architecture, and media rotation.',
     usage: '.about',
     execute() {
       const settings = db.getSettings();
@@ -244,7 +244,7 @@ export const generalAndOthersCommands: BotCommand[] = [
           '┏━━━━━━━━━━━━━━━━━━━━━━┓',
           `⚡ *ABOUT ${settings.botName}*`,
           '┗━━━━━━━━━━━━━━━━━━━━━━┛',
-          `▣ Generator     : ${settings.ownerName}`,
+          `▣ Owner & Dev   : ${settings.ownerName} (BUSH)`,
           `▣ Phone Number  : ${settings.ownerNumber}`,
           `▣ Gmail         : ${settings.ownerEmail}`,
           `▣ Creation Date : ${settings.createdDate}`,
@@ -263,7 +263,7 @@ export const generalAndOthersCommands: BotCommand[] = [
     name: 'features',
     aliases: ['capabilities'],
     category: 'GENERAL',
-    description: 'Overview of BUSH BOT V3 core automation capabilities.',
+    description: 'Overview of BWD-XMD V4 core automation capabilities.',
     usage: '.features',
     execute() {
       const s = db.getSettings();
@@ -271,9 +271,9 @@ export const generalAndOthersCommands: BotCommand[] = [
         text: [
           `◈ *${s.botName} CORE CAPABILITIES*`,
           '✦ Multi-Number Pairing Engine (50+ WhatsApp Sessions)',
-          `✦ Context-Aware ${s.ownerName} AI Brain`,
-          '✦ 50+ Rotating Menu Images & 50+ Rotating Audio Tracks',
-          '✦ Direct WhatsApp Music & Video Media Delivery',
+          `✦ Personal Away Assistant (Text + Voice) for ${s.ownerName}`,
+          '✦ 20-Source Exact-Match Smart Download Engine',
+          '✦ Direct Chat/DM Anti-Delete Recovery & Encrypted Vault',
           '✦ Group Security, Anti-Spam, Anti-Link & Privacy Controls',
         ].join('\n'),
       };
@@ -288,7 +288,7 @@ export const generalAndOthersCommands: BotCommand[] = [
     execute() {
       return {
         text: [
-          '◈ *PRIDE AI USAGE GUIDELINES*',
+          '◈ *BWD-XMD V4 USAGE GUIDELINES*',
           '1. Do not spam automated commands rapidly.',
           '2. Respect group admins and moderation rules.',
           '3. Never share private API keys or session credentials.',
@@ -317,11 +317,10 @@ export const generalAndOthersCommands: BotCommand[] = [
     name: 'alive',
     aliases: ['online'],
     category: 'SYSTEM',
-    description: 'Confirm BWD-XMD is active and view live uptime.',
+    description: 'Confirm BWD-XMD is active and view live uptime (text-only; menu audio plays only on .menu).',
     usage: '.alive',
     execute() {
       const settings = db.getSettings();
-      const track = audioManager.pickNextTrack('SYSTEM');
       return {
         text: [
           '┏━━━━━━━━━━━━━━━━━━━━━━┓',
@@ -330,12 +329,10 @@ export const generalAndOthersCommands: BotCommand[] = [
           `◇ Slogan: ${settings.slogan}`,
           `◇ Runtime: ${formatUptime(Date.now() - BOT_STARTED_AT)}`,
           `◇ Prefixes: ${(settings.acceptedPrefixes || ['.', '!']).join(' ')} (Primary: ${settings.prefix})`,
-          `◇ Mode: ${settings.mode.toUpperCase()}`,
+          `◇ Mode: ${settings.mode.toUpperCase()} · Away Assistant: ${settings.awayModeEnabled ? 'ON' : 'OFF'}`,
           `◇ AI Brain: ${settings.aiBrainEnabled ? 'ON' : 'OFF'}`,
           `◇ Commands: ${commandRegistry.count}`,
         ].join('\n'),
-        audioTrack: track,
-        audioMime: track ? audioManager.getTrackMime(track) : undefined,
       };
     },
   },
@@ -358,7 +355,7 @@ export const generalAndOthersCommands: BotCommand[] = [
     execute() {
       return {
         text: [
-          '◈ *PRIDE AI RUNTIME*',
+          '◈ *BWD-XMD V4 RUNTIME*',
           `▣ Active Uptime: ${formatUptime(Date.now() - BOT_STARTED_AT)}`,
           `◇ Node Runtime: ${process.version}`,
           `◇ Platform: ${process.platform} (${process.arch})`,
@@ -370,12 +367,12 @@ export const generalAndOthersCommands: BotCommand[] = [
     name: 'version',
     aliases: ['ver'],
     category: 'OTHERS',
-    description: 'Display current PRIDE AI release version and capabilities.',
+    description: 'Display current BWD-XMD V4 release version and capabilities.',
     usage: '.version',
     execute() {
       const s = db.getSettings();
       return {
-        text: `◈ *PRIDE AI VERSION*\n▣ Release: v${s.version}\n▣ Engine: Baileys Multi-Device + Gemini 4 Hydrogen`,
+        text: `◈ *BWD-XMD V4 VERSION*\n▣ Release: v${s.version}\n▣ Engine: Baileys Multi-Device + Gemini 4 Hydrogen`,
       };
     },
   },
@@ -392,7 +389,7 @@ export const generalAndOthersCommands: BotCommand[] = [
       const totalMemGb = (os.totalmem() / 1024 / 1024 / 1024).toFixed(1);
       return {
         text: [
-          '◈ *PRIDE AI SYSTEM TELEMETRY*',
+          '◈ *BWD-XMD V4 SYSTEM TELEMETRY*',
           `▣ Host: ${os.platform()} ${os.arch()} · ${os.cpus().length} CPU(s)`,
           `◇ Memory RSS / Heap: ${rssMb} MB / ${heapMb} MB (Host ${totalMemGb} GB)`,
           `◇ Uptime: ${formatUptime(Date.now() - BOT_STARTED_AT)}`,
@@ -418,14 +415,15 @@ export const generalAndOthersCommands: BotCommand[] = [
     name: 'repo',
     aliases: ['githubrepo', 'source'],
     category: 'OTHERS',
-    description: 'Display PRIDE AI architecture and deployment details.',
+    description: 'Display BWD-XMD V4 architecture and deployment details.',
     usage: '.repo',
     execute() {
       return {
         text: [
-          '◈ *PRIDE AI ARCHITECTURE*',
+          '◈ *BWD-XMD V4 ARCHITECTURE*',
           '▣ Runtime: Node.js + TypeScript + Express + Baileys',
-          '▣ Hosting: Heroku / Cloud Run / Docker Ready',
+          '▣ Owner & Developer: GEORGE BUSH (BUSH)',
+          '▣ Hosting: Render / Heroku / Cloud Run / Docker Ready',
           `▣ Active Plugins: ${commandRegistry.count}`,
         ].join('\n'),
       };

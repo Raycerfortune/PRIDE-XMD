@@ -33,6 +33,7 @@ import {
 import { AdminsAreaView } from './AdminsAreaView';
 import { AudioStudioView } from './AudioStudioView';
 import { CommandCatalogView } from './CommandCatalogView';
+import { DownloadTelemetryView, type DownloadTelemetryPayload } from './DownloadTelemetryView';
 import { LiveConsoleView } from './LiveConsoleView';
 import { PairingFleetView } from './PairingFleetView';
 import { SettingsView } from './SettingsView';
@@ -50,7 +51,6 @@ import type {
   CmsContent,
   CommandSummary,
   ContactSubmissionRecord,
-  DownloadLogEntry,
   HealthStats,
   MediaRegion,
   MediaSeason,
@@ -88,23 +88,22 @@ interface IntegrationsStatus {
   deepseekConfigured: boolean;
   grokConfigured: boolean;
   mistralConfigured: boolean;
+  pixabayConfigured: boolean;
+  pexelsConfigured: boolean;
+  unsplashConfigured: boolean;
+  giphyConfigured: boolean;
+  tenorConfigured: boolean;
+  jamendoConfigured: boolean;
+  githubTokenConfigured: boolean;
   antiDeleteKeyConfigured: boolean;
   welcomeMediaDir: string;
   whatsappCloudApiConfigured: boolean;
   redisConfigured: boolean;
 }
 
-interface DownloadTelemetryPayload {
-  logs: DownloadLogEntry[];
-  totalCount: number;
-  successCount: number;
-  failedCount: number;
-  totalMb: number;
-  cacheStats: { entries: number; maxEntries: number; approxBytes: number };
-}
-
 interface AntiDeletePayload {
   enabled: boolean;
+  sendToChat?: boolean;
   encryptAtRest: boolean;
   retentionDays: number;
   records: AntiDeleteRecordView[];
@@ -223,9 +222,16 @@ export const AdminDashboardView: React.FC<Props> = ({
   const [newUpdateCategory, setNewUpdateCategory] = useState('Platform Release');
   const [newUpdateSummary, setNewUpdateSummary] = useState('');
   const [newUpdateBody, setNewUpdateBody] = useState('');
+  const [awayMessageDraft, setAwayMessageDraft] = useState('');
   const [busyMsg, setBusyMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [working, setWorking] = useState(false);
+
+  useEffect(() => {
+    if (settings?.awayMessage && !awayMessageDraft) {
+      setAwayMessageDraft(settings.awayMessage);
+    }
+  }, [settings?.awayMessage, awayMessageDraft]);
 
   const authHeaders = {
     'Content-Type': 'application/json',
@@ -1660,61 +1666,13 @@ export const AdminDashboardView: React.FC<Props> = ({
             );
           })()}
 
-          {/* 09: Download Engine Monitoring */}
+          {/* 08: 20-Source Download Engine & Telemetry */}
           {section === 'downloads' && (
-            <div className="space-y-6">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <StatCard label="Total Transfers" value={String(downloads?.totalCount ?? 0)} />
-                <StatCard label="Successful" value={String(downloads?.successCount ?? 0)} />
-                <StatCard label="Failed" value={String(downloads?.failedCount ?? 0)} />
-                <StatCard label="Total Volume" value={`${downloads?.totalMb ?? 0} MB`} />
-              </div>
-
-              <div className="rounded-xl border border-white/10 bg-[#080B20] overflow-hidden">
-                <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
-                  <h2 className="text-sm font-display font-semibold text-white">Recent Media Download Telemetry</h2>
-                  <span className="text-xs font-mono text-[#C0C0C0] tabular-nums">
-                    LRU Cache: {downloads?.cacheStats.entries ?? 0} / {downloads?.cacheStats.maxEntries ?? 0}
-                  </span>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-white/10 text-[#C0C0C0]/75 bg-[#050510]/60">
-                        <th className="py-2.5 px-4 font-medium">Command</th>
-                        <th className="py-2.5 px-4 font-medium">Title / Query</th>
-                        <th className="py-2.5 px-4 font-medium">Type</th>
-                        <th className="py-2.5 px-4 font-medium">Size</th>
-                        <th className="py-2.5 px-4 font-medium">Status</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-white/5">
-                      {(downloads?.logs || []).length === 0 ? (
-                        <tr>
-                          <td colSpan={5} className="py-6 px-4 text-center text-[#C0C0C0]/60">
-                            No media download executions logged yet.
-                          </td>
-                        </tr>
-                      ) : (
-                        downloads?.logs.map((l) => (
-                          <tr key={l.id}>
-                            <td className="py-2.5 px-4 font-mono text-[#00E5FF]">.{l.command}</td>
-                            <td className="py-2.5 px-4 text-white max-w-xs truncate">{l.title || l.queryOrUrl}</td>
-                            <td className="py-2.5 px-4 font-mono uppercase">{l.mediaKind}</td>
-                            <td className="py-2.5 px-4 font-mono tabular-nums">
-                              {(l.sizeBytes / (1024 * 1024)).toFixed(2)} MB
-                            </td>
-                            <td className={`py-2.5 px-4 font-mono ${l.status === 'success' ? 'text-[#39FF14]' : 'text-[#FF00AA]'}`}>
-                              {l.status.toUpperCase()}
-                            </td>
-                          </tr>
-                        ))
-                      )}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
+            <DownloadTelemetryView
+              authToken={auth.token}
+              telemetry={downloads}
+              onRefresh={loadExtended}
+            />
           )}
 
           {/* 10: Automation Settings */}
@@ -1772,6 +1730,26 @@ export const AdminDashboardView: React.FC<Props> = ({
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={working || !settings}
+                      onClick={() =>
+                        settings &&
+                        handleQuickPatchSettings(
+                          { antiDeleteSendToChat: settings.antiDeleteSendToChat === false },
+                          `Direct chat/DM media recovery ${settings.antiDeleteSendToChat === false ? 'enabled' : 'paused (vault only)'}.`
+                        )
+                      }
+                      className={`px-3.5 py-2 rounded-lg text-xs font-semibold cursor-pointer ${
+                        settings?.antiDeleteSendToChat !== false
+                          ? 'bg-[#00E5FF]/15 border border-[#00E5FF]/40 text-[#00E5FF]'
+                          : 'bg-white/5 border border-white/15 text-[#C0C0C0]'
+                      }`}
+                    >
+                      {settings?.antiDeleteSendToChat !== false
+                        ? 'In-Chat & DM Recovery: ON'
+                        : 'In-Chat Recovery: OFF'}
+                    </button>
                     <button
                       type="button"
                       disabled={working || !settings}
@@ -1841,86 +1819,167 @@ export const AdminDashboardView: React.FC<Props> = ({
             </div>
           )}
 
-          {/* 12: AI Configuration */}
+          {/* 11: AI Configuration & Personal Away Assistant */}
           {section === 'ai_config' && settings && (
-            <div className="rounded-xl border border-white/10 bg-[#080B20] p-6 space-y-5">
-              <div className="flex items-center justify-between">
-                <h2 className="text-lg font-display font-semibold text-white">AI Brain Configuration &amp; Analytics</h2>
-                <span className="text-xs font-mono text-[#00E5FF]">
-                  Requests: {analytics?.analytics.aiStats.totalRequests ?? 0} · Cache Hits:{' '}
-                  {analytics?.analytics.aiStats.cacheHits ?? 0}
-                </span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                <label className="space-y-1.5 text-xs">
-                  <span className="text-[#C0C0C0]">Active AI Provider</span>
-                  <select
-                    value={settings.activeAiProvider}
-                    onChange={(e) =>
-                      handleQuickPatchSettings(
-                        { activeAiProvider: e.target.value as BotSettings['activeAiProvider'] },
-                        `Switched AI provider to ${e.target.value}`
-                      )
-                    }
-                    className="w-full h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-white"
-                  >
-                    <option value="gemini">{settings.ownerName} AI Brain (Gemini)</option>
-                    <option value="openai">OpenAI (with Gemini fallback)</option>
-                    <option value="deepseek">DeepSeek (with Gemini fallback)</option>
-                    <option value="grok">Grok (with Gemini fallback)</option>
-                    <option value="mistral">Mistral (with Gemini fallback)</option>
-                    <option value="qwen">Qwen (with Gemini fallback)</option>
-                    <option value="blackbox">Blackbox (with Gemini fallback)</option>
-                  </select>
-                </label>
-
-                <label className="space-y-1.5 text-xs">
-                  <span className="text-[#C0C0C0]">Response Verbosity</span>
-                  <select
-                    value={settings.aiResponseMode}
-                    onChange={(e) =>
-                      handleQuickPatchSettings(
-                        { aiResponseMode: e.target.value as BotSettings['aiResponseMode'] },
-                        `Updated AI verbosity mode to ${e.target.value}`
-                      )
-                    }
-                    className="w-full h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-white"
-                  >
-                    <option value="concise">Concise</option>
-                    <option value="balanced">Balanced</option>
-                    <option value="detailed">Detailed</option>
-                    <option value="bilingual">Bilingual (EN/SW)</option>
-                    <option value="technical">Technical</option>
-                  </select>
-                </label>
-
-                <div className="space-y-1.5 text-xs">
-                  <span className="text-[#C0C0C0]">AI Brain Master Toggle</span>
+            <div className="space-y-6">
+              <div className="rounded-xl border border-white/10 bg-[#080B20] p-6 space-y-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-lg font-display font-semibold text-white">
+                      Personal Assistant Bot (.away / .back)
+                    </h2>
+                    <p className="text-xs text-[#C0C0C0]/80 mt-0.5">
+                      Answers questions in friendly text &amp; voice mode on behalf of Owner &amp; Developer GEORGE BUSH (BUSH) until .back is called.
+                    </p>
+                  </div>
                   <button
                     type="button"
+                    disabled={working}
                     onClick={() =>
                       handleQuickPatchSettings(
-                        { aiBrainEnabled: !settings.aiBrainEnabled },
-                        `AI Brain ${!settings.aiBrainEnabled ? 'enabled' : 'disabled'}`
+                        {
+                          awayModeEnabled: !settings.awayModeEnabled,
+                          aiBrainEnabled: !settings.awayModeEnabled ? true : settings.aiBrainEnabled,
+                        },
+                        `Personal Away Assistant ${!settings.awayModeEnabled ? 'activated (.away)' : 'paused (.back)'}.`
                       )
                     }
-                    className={`w-full h-10 rounded-lg font-semibold cursor-pointer ${
-                      settings.aiBrainEnabled ? 'bg-[#39FF14]/15 text-[#39FF14] border border-[#39FF14]/40' : 'bg-[#050510] text-[#C0C0C0] border border-white/15'
+                    className={`px-4 py-2 rounded-lg text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0 ${
+                      settings.awayModeEnabled
+                        ? 'bg-[#39FF14]/15 text-[#39FF14] border border-[#39FF14]/40'
+                        : 'bg-[#050510] text-[#C0C0C0] border border-white/15'
                     }`}
                   >
-                    {settings.aiBrainEnabled ? 'AI Brain Active' : 'AI Brain Paused'}
+                    {settings.awayModeEnabled ? 'Away Assistant: ACTIVE' : 'Away Assistant: STANDBY'}
                   </button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 items-end">
+                  <label className="space-y-1.5 text-xs">
+                    <span className="text-[#C0C0C0]">Away Reply Mode</span>
+                    <select
+                      value={settings.awayReplyMode || 'both'}
+                      onChange={(e) =>
+                        handleQuickPatchSettings(
+                          { awayReplyMode: e.target.value as BotSettings['awayReplyMode'] },
+                          `Updated Away reply mode to ${e.target.value}`
+                        )
+                      }
+                      className="w-full h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-white"
+                    >
+                      <option value="both">Text + Voice Note (PTT)</option>
+                      <option value="text">Text Only</option>
+                      <option value="voice">Voice Note Only (Text Fallback)</option>
+                    </select>
+                  </label>
+
+                  <label className="sm:col-span-2 space-y-1.5 text-xs">
+                    <span className="text-[#C0C0C0]">Custom Away Status Banner</span>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={awayMessageDraft}
+                        onChange={(e) => setAwayMessageDraft(e.target.value)}
+                        placeholder="Friendly note shown when George Bush is away..."
+                        className="flex-1 h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-white focus:outline-none focus:border-[#00E5FF]"
+                      />
+                      <button
+                        type="button"
+                        disabled={working || !awayMessageDraft.trim()}
+                        onClick={() =>
+                          handleQuickPatchSettings(
+                            { awayMessage: awayMessageDraft.trim() },
+                            'Saved custom Away greeting banner.'
+                          )
+                        }
+                        className="h-10 px-4 rounded-lg bg-[#00E5FF] text-[#050510] font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        Save Note
+                      </button>
+                    </div>
+                  </label>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-white/10 bg-[#080B20] p-6 space-y-5">
+                <div className="flex items-center justify-between">
+                  <h2 className="text-lg font-display font-semibold text-white">AI Brain Configuration &amp; Analytics</h2>
+                  <span className="text-xs font-mono text-[#00E5FF] tabular-nums">
+                    Requests: {analytics?.analytics.aiStats.totalRequests ?? 0} · Cache Hits:{' '}
+                    {analytics?.analytics.aiStats.cacheHits ?? 0}
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                  <label className="space-y-1.5 text-xs">
+                    <span className="text-[#C0C0C0]">Active AI Provider</span>
+                    <select
+                      value={settings.activeAiProvider}
+                      onChange={(e) =>
+                        handleQuickPatchSettings(
+                          { activeAiProvider: e.target.value as BotSettings['activeAiProvider'] },
+                          `Switched AI provider to ${e.target.value}`
+                        )
+                      }
+                      className="w-full h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-white"
+                    >
+                      <option value="gemini">{settings.ownerName} AI Brain (Gemini)</option>
+                      <option value="openai">OpenAI (with Gemini fallback)</option>
+                      <option value="deepseek">DeepSeek (with Gemini fallback)</option>
+                      <option value="grok">Grok (with Gemini fallback)</option>
+                      <option value="mistral">Mistral (with Gemini fallback)</option>
+                      <option value="qwen">Qwen (with Gemini fallback)</option>
+                      <option value="blackbox">Blackbox (with Gemini fallback)</option>
+                    </select>
+                  </label>
+
+                  <label className="space-y-1.5 text-xs">
+                    <span className="text-[#C0C0C0]">Response Verbosity</span>
+                    <select
+                      value={settings.aiResponseMode}
+                      onChange={(e) =>
+                        handleQuickPatchSettings(
+                          { aiResponseMode: e.target.value as BotSettings['aiResponseMode'] },
+                          `Updated AI verbosity mode to ${e.target.value}`
+                        )
+                      }
+                      className="w-full h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-white"
+                    >
+                      <option value="concise">Concise</option>
+                      <option value="balanced">Balanced</option>
+                      <option value="detailed">Detailed</option>
+                      <option value="bilingual">Bilingual (EN/SW)</option>
+                      <option value="technical">Technical</option>
+                    </select>
+                  </label>
+
+                  <div className="space-y-1.5 text-xs">
+                    <span className="text-[#C0C0C0]">AI Brain Master Toggle</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleQuickPatchSettings(
+                          { aiBrainEnabled: !settings.aiBrainEnabled },
+                          `AI Brain ${!settings.aiBrainEnabled ? 'enabled' : 'disabled'}`
+                        )
+                      }
+                      className={`w-full h-10 rounded-lg font-semibold cursor-pointer ${
+                        settings.aiBrainEnabled ? 'bg-[#39FF14]/15 text-[#39FF14] border border-[#39FF14]/40' : 'bg-[#050510] text-[#C0C0C0] border border-white/15'
+                      }`}
+                    >
+                      {settings.aiBrainEnabled ? 'AI Brain Active' : 'AI Brain Paused'}
+                    </button>
+                  </div>
                 </div>
               </div>
             </div>
           )}
 
-          {/* 13: API & Integration Settings */}
+          {/* 12: API & Integration Settings */}
           {section === 'integrations' && (
             <div className="rounded-xl border border-white/10 bg-[#080B20] p-6 space-y-4">
               <h2 className="text-lg font-display font-semibold text-white">API &amp; Environment Readiness</h2>
               <p className="text-xs text-[#C0C0C0]/80">
-                Secrets are never returned to the browser. This panel strictly displays boolean environment readiness.
+                Secrets are never returned to the browser. This panel strictly displays boolean environment readiness across AI and download source keys.
               </p>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
                 <ReadyCard name="Gemini AI & TTS Key" ready={Boolean(integrations?.geminiConfigured)} />
@@ -1928,6 +1987,13 @@ export const AdminDashboardView: React.FC<Props> = ({
                 <ReadyCard name="DeepSeek API Key" ready={Boolean(integrations?.deepseekConfigured)} />
                 <ReadyCard name="Grok API Key" ready={Boolean(integrations?.grokConfigured)} />
                 <ReadyCard name="Mistral API Key" ready={Boolean(integrations?.mistralConfigured)} />
+                <ReadyCard name="Pixabay API Key" ready={Boolean(integrations?.pixabayConfigured)} />
+                <ReadyCard name="Pexels API Key" ready={Boolean(integrations?.pexelsConfigured)} />
+                <ReadyCard name="Unsplash Access Key" ready={Boolean(integrations?.unsplashConfigured)} />
+                <ReadyCard name="GIPHY API Key" ready={Boolean(integrations?.giphyConfigured)} />
+                <ReadyCard name="Tenor API Key" ready={Boolean(integrations?.tenorConfigured)} />
+                <ReadyCard name="Jamendo Client ID" ready={Boolean(integrations?.jamendoConfigured)} />
+                <ReadyCard name="GitHub Token" ready={Boolean(integrations?.githubTokenConfigured)} />
                 <ReadyCard name="Anti-Delete AES Key" ready={Boolean(integrations?.antiDeleteKeyConfigured)} />
                 <ReadyCard name="WhatsApp Cloud API" ready={Boolean(integrations?.whatsappCloudApiConfigured)} />
                 <ReadyCard name="Redis Optional Cache" ready={Boolean(integrations?.redisConfigured)} />

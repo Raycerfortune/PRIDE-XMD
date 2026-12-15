@@ -26,7 +26,7 @@ function makeCyberSvg(title: string, subtitle: string, badge: string, accent = '
   <text x="52" y="185" font-family="sans-serif" font-size="42" font-weight="bold" fill="#FFFFFF">${esc(title.slice(0, 28))}</text>
   <text x="52" y="238" font-family="sans-serif" font-size="22" fill="#C0C0C0">${esc(subtitle.slice(0, 56))}</text>
   <rect x="52" y="340" width="696" height="4" fill="url(#bar)"/>
-  <text x="52" y="378" font-family="monospace" font-size="14" fill="#39FF14">BUSH BOT V3 · GENERATOR: GEORGE BUSH</text>
+  <text x="52" y="378" font-family="monospace" font-size="14" fill="#39FF14">BWD-XMD V4 · OWNER &amp; DEVELOPER: GEORGE BUSH</text>
 </svg>`;
 }
 
@@ -55,10 +55,10 @@ export const v3ImageAndAutomationCommands: BotCommand[] = [
     description: 'Render a custom cyberpunk SVG banner graphic.',
     usage: '.banner <title | subtitle>',
     execute(ctx) {
-      const [title, subtitle] = (ctx.rawArgs || 'BUSH BOT V3 | Futuristic Automation').split('|').map((s) => s.trim());
+      const [title, subtitle] = (ctx.rawArgs || 'BWD-XMD V4 | Futuristic Automation').split('|').map((s) => s.trim());
       return {
         text: `◈ *BANNER RENDERED*\n▣ ${title}`,
-        imageSvg: makeCyberSvg(title || 'BUSH BOT V3', subtitle || 'Cyberpunk Automation', 'CYBER BANNER'),
+        imageSvg: makeCyberSvg(title || 'BWD-XMD V4', subtitle || 'Cyberpunk Automation', 'CYBER BANNER'),
       };
     },
   },
@@ -105,7 +105,7 @@ export const v3ImageAndAutomationCommands: BotCommand[] = [
       const [name, role] = (ctx.rawArgs || `${ctx.senderName} | Bot Operator`).split('|').map((s) => s.trim());
       return {
         text: `◈ *PROFILE CARD READY*`,
-        imageSvg: makeCyberSvg(name, role || 'BUSH BOT V3 Operator', 'IDENTITY CARD', '#A020F0', '#FF00AA'),
+        imageSvg: makeCyberSvg(name, role || 'BWD-XMD V4 Operator', 'IDENTITY CARD', '#A020F0', '#FF00AA'),
       };
     },
   },
@@ -148,7 +148,7 @@ export const v3ImageAndAutomationCommands: BotCommand[] = [
     execute(ctx) {
       const c1 = /^#[0-9a-f]{6}$/i.test(ctx.args[0] || '') ? ctx.args[0] : '#00E5FF';
       const c2 = /^#[0-9a-f]{6}$/i.test(ctx.args[1] || '') ? ctx.args[1] : '#FF00AA';
-      const title = ctx.args.slice(2).join(' ') || 'BUSH BOT V3';
+      const title = ctx.args.slice(2).join(' ') || 'BWD-XMD V4';
       return {
         text: `◈ *GRADIENT RENDERED* (${c1} -> ${c2})`,
         imageSvg: makeCyberSvg(title, `${c1} → ${c2}`, 'CUSTOM GRADIENT', c1, c2),
@@ -162,7 +162,7 @@ export const v3ImageAndAutomationCommands: BotCommand[] = [
     description: 'Create a watermarked cyber preview graphic.',
     usage: '.watermark <brand text>',
     execute(ctx) {
-      const mark = ctx.rawArgs || 'BUSH BOT V3';
+      const mark = ctx.rawArgs || 'BWD-XMD V4';
       return {
         text: `◈ *WATERMARK PREVIEW*\n▣ Mark: ${mark}`,
         imageSvg: makeCyberSvg(mark, 'Protected Digital Stamp', 'WATERMARK'),
@@ -179,7 +179,7 @@ export const v3ImageAndAutomationCommands: BotCommand[] = [
       const text = ctx.rawArgs || 'SYSTEM ONLINE';
       return {
         text: `◈ *HUD FRAME RENDERED*`,
-        imageSvg: makeCyberSvg(text, 'Telemetry Border HUD v3', 'HUD FRAME', '#39FF14', '#00E5FF'),
+        imageSvg: makeCyberSvg(text, 'Telemetry Border HUD v4', 'HUD FRAME', '#39FF14', '#00E5FF'),
       };
     },
   },
@@ -249,7 +249,7 @@ export const v3ImageAndAutomationCommands: BotCommand[] = [
     execute(ctx) {
       const pack = ctx.rawArgs.trim();
       if (!pack) {
-        return { text: `Current sticker pack name: *${db.getUserPrefs(ctx.sender).stickerPack || 'BUSH BOT V3'}*` };
+        return { text: `Current sticker pack name: *${db.getUserPrefs(ctx.sender).stickerPack || 'BWD-XMD V4'}*` };
       }
       db.setUserPref(ctx.sender, 'stickerPack', pack.slice(0, 40));
       return { text: `◈ *STICKER PACK UPDATED*\nPack name set to *${pack.slice(0, 40)}*.` };
@@ -262,7 +262,7 @@ export const v3ImageAndAutomationCommands: BotCommand[] = [
     description: 'Format short text into clean cyber ASCII frame.',
     usage: '.ascii <text>',
     execute(ctx) {
-      const t = (ctx.rawArgs || 'BUSH V3').toUpperCase().slice(0, 24);
+      const t = (ctx.rawArgs || 'BWD-XMD V4').toUpperCase().slice(0, 24);
       const border = '═'.repeat(t.length + 4);
       return { text: `\`\`\`\n╔${border}╗\n║  ${t}  ║\n╚${border}╝\n\`\`\`` };
     },
@@ -717,7 +717,7 @@ export const v3ImageAndAutomationCommands: BotCommand[] = [
       const sessions = db.getSessions();
       return {
         text: [
-          '◈ *BUSH BOT V3 OPERATIONAL DIGEST*',
+          '◈ *BWD-XMD V4 OPERATIONAL DIGEST*',
           `▣ Connected Sessions: ${sessions.filter((s) => s.status === 'connected').length}/${sessions.length}`,
           `◇ Tracked Contacts: ${analytics.totalUsers} · Unknowns: ${analytics.unknownContactCount}`,
           `◇ Commands Run: ${analytics.topCommands.reduce((a, b) => a + b.count, 0)}`,

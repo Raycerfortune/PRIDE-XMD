@@ -1,3 +1,4 @@
+import { synthesizeVoiceNote } from '../lib/aiProvider.js';
 import { audioManager } from '../lib/audioManager.js';
 import { db } from '../lib/database.js';
 import type { BotCommand } from '../types.js';
@@ -7,13 +8,13 @@ export const audioCommands: BotCommand[] = [
     name: 'audiolist',
     aliases: ['playlist', 'tracks'],
     category: 'AUDIO',
-    description: 'List all configured PRIDE AI audio rotation tracks.',
+    description: 'List all configured BWD-XMD V4 menu audio rotation tracks.',
     usage: '.audiolist',
     execute() {
       const settings = db.getSettings();
       const tracks = audioManager.listAvailableTracks();
       const lines = [
-        '◈ *PRIDE AI AUDIO ROTATION LIBRARY*',
+        '◈ *BWD-XMD V4 AUDIO ROTATION LIBRARY*',
         `◇ Menu Audio: ${settings.audioEnabled ? 'ENABLED' : 'DISABLED'}`,
         `◇ Command Audio: ${settings.commandAudioEnabled ? 'ENABLED' : 'DISABLED'}`,
         '',
@@ -29,7 +30,7 @@ export const audioCommands: BotCommand[] = [
     name: 'toggleaudio',
     aliases: ['musictoggle'],
     category: 'AUDIO',
-    description: 'Toggle menu & command audio rotation on or off.',
+    description: 'Toggle menu audio rotation on or off.',
     usage: '.toggleaudio <on|off>',
     execute(ctx) {
       const arg = (ctx.args[0] || '').toLowerCase();
@@ -37,7 +38,7 @@ export const audioCommands: BotCommand[] = [
       const next = arg === 'on' ? true : arg === 'off' ? false : !current.audioEnabled;
       db.updateSettings({ audioEnabled: next });
       return {
-        text: `◈ *AUDIO ENGINE*\nMenu & dynamic audio rotation is now *${next ? 'ENABLED' : 'DISABLED'}*.`,
+        text: `◈ *AUDIO ENGINE*\nMenu audio rotation is now *${next ? 'ENABLED' : 'DISABLED'}*.`,
       };
     },
   },
@@ -50,7 +51,7 @@ export const audioCommands: BotCommand[] = [
     execute() {
       const track = audioManager.pickNextTrack('GAMES') || db.getAudioTracks()[0];
       return {
-        text: `◈ *PRIDE AI BASS ENGINE*\nPlaying bass-tuned track: *${track?.title || 'Obsidian Arcade'}*`,
+        text: `◈ *BWD-XMD BASS ENGINE*\nPlaying bass-tuned track: *${track?.title || 'Obsidian Arcade'}*`,
         audioTrack: track,
       };
     },
@@ -64,7 +65,7 @@ export const audioCommands: BotCommand[] = [
     execute() {
       const track = audioManager.pickNextTrack('AI') || db.getAudioTracks()[0];
       return {
-        text: `◈ *PRIDE AI NIGHTCORE*\nPlaying accelerated synth clip: *${track?.title || 'Quantum Neural Drift'}*`,
+        text: `◈ *BWD-XMD NIGHTCORE*\nPlaying accelerated synth clip: *${track?.title || 'Quantum Neural Drift'}*`,
         audioTrack: track,
       };
     },
@@ -78,7 +79,7 @@ export const audioCommands: BotCommand[] = [
     execute() {
       const track = audioManager.pickNextTrack('ECONOMY') || db.getAudioTracks()[0];
       return {
-        text: `◈ *PRIDE AI SLOWED SYNTH*\nPlaying atmospheric track: *${track?.title || 'Chrome Vault'}*`,
+        text: `◈ *BWD-XMD SLOWED SYNTH*\nPlaying atmospheric track: *${track?.title || 'Chrome Vault'}*`,
         audioTrack: track,
       };
     },
@@ -90,7 +91,7 @@ export const audioCommands: BotCommand[] = [
     description: 'Generate reversed text/audio metadata preview.',
     usage: '.reverse <text or reply>',
     execute(ctx) {
-      const input = ctx.rawArgs || ctx.quotedText || 'PRIDE AI';
+      const input = ctx.rawArgs || ctx.quotedText || 'BWD-XMD V4';
       const reversed = input.split('').reverse().join('');
       return {
         text: `◈ *AUDIO / TEXT REVERSE*\n${reversed}`,
@@ -106,7 +107,7 @@ export const audioCommands: BotCommand[] = [
     execute() {
       const track = audioManager.pickNextTrack('menu');
       return {
-        text: `◈ *PRIDE AI AUDIO CONVERTER*\nDelivered clean WhatsApp-compatible audio track: *${track?.title || 'Neon Protocol'}*`,
+        text: `◈ *BWD-XMD AUDIO CONVERTER*\nDelivered clean WhatsApp-compatible audio track: *${track?.title || 'Neon Protocol'}*`,
         audioTrack: track,
       };
     },
@@ -115,15 +116,23 @@ export const audioCommands: BotCommand[] = [
     name: 'tts',
     aliases: ['say', 'speak'],
     category: 'AUDIO',
-    description: 'Prepare clean spoken-word script with audio signature.',
+    description: 'Synthesize spoken WhatsApp voice note using Gemini TTS (no menu music fallback).',
     usage: '.tts <text>',
-    execute(ctx) {
+    async execute(ctx) {
       const text = ctx.rawArgs || ctx.quotedText;
       if (!text) return { text: `Usage: ${ctx.prefix}tts <text to speak>`, isError: true };
-      const track = audioManager.pickNextTrack('menu');
+      const tts = await synthesizeVoiceNote(text);
+      if (tts.ok && tts.buffer) {
+        return {
+          text: `◈ *BWD-XMD VOICE SYNTHESIS*\n"${text}"`,
+          audioBuffer: tts.buffer,
+          audioMime: tts.mime || 'audio/wav',
+          ptt: true,
+          metadata: { title: 'BWD-XMD TTS', fileName: 'bwd_tts.wav' },
+        };
+      }
       return {
-        text: `◈ *PRIDE AI VOICE SYNTH*\nScript queued (${text.length} chars): "${text}"`,
-        audioTrack: track,
+        text: `◈ *BWD-XMD VOICE SCRIPT (${text.length} chars)*\n"${text}"\n\n◇ Notice: Voice audio output requires GEMINI_API_KEY configured in server environment.`,
       };
     },
   },
@@ -181,7 +190,7 @@ export const audioCommands: BotCommand[] = [
     name: 'randomsong',
     aliases: ['randmusic'],
     category: 'AUDIO',
-    description: 'Play a random African music or Rap song from the PRIDE AI pool.',
+    description: 'Play a random African music or Rap song from the BWD-XMD pool.',
     usage: '.randomsong',
     async execute() {
       const live = await audioManager.pickRandomAfricanOrRapSongBuffer('mix');

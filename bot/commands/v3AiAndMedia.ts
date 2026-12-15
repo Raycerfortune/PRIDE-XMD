@@ -2,6 +2,7 @@ import {
   askGeminiBrain,
   generateAiResponse,
   getChatMemoryCount,
+  synthesizeVoiceNote,
 } from '../lib/aiProvider.js';
 import {
   audioManager,
@@ -21,6 +22,7 @@ import {
   sanitizeMediaFilename,
   searchAndDownloadFullVideo,
 } from '../lib/mediaDownloader.js';
+import { smartSearchAndDownload } from '../lib/smartDownloadEngine.js';
 import { menuMediaManager } from '../lib/menuMediaManager.js';
 import { fetchWithTimeout } from '../lib/utilities.js';
 import type { BotCommand } from '../types.js';
@@ -63,7 +65,7 @@ export const v3AiAndMediaCommands: BotCommand[] = [
     name: 'chat',
     aliases: ['chatbrain'],
     category: 'AI',
-    description: 'Chat conversationally with persistent BUSH BOT V3 Gemini memory.',
+    description: 'Chat conversationally with persistent BWD-XMD V4 Gemini memory.',
     usage: '.chat <message>',
     async execute(ctx) {
       const prompt = ctx.rawArgs || ctx.quotedText;
@@ -72,7 +74,7 @@ export const v3AiAndMediaCommands: BotCommand[] = [
       const langHint = prefs.language ? ` Respond in language "${prefs.language}".` : '';
       const personaHint = prefs.persona ? ` Persona: ${prefs.persona}.` : '';
       const res = await askGeminiBrain(ctx.chatJid, `${prompt}${langHint}${personaHint}`, db.getSettings().ownerName);
-      return { text: `◈ *BUSH BOT V3 CHAT*\n\n${res.text}` };
+      return { text: `◈ *BWD-XMD V4 CHAT*\n\n${res.text}` };
     },
   },
   {
@@ -853,18 +855,32 @@ export const v3AiAndMediaCommands: BotCommand[] = [
     name: 'voice',
     aliases: ['voicenote'],
     category: 'AUDIO',
-    description: 'Generate spoken-style voice script + cyber chime intro.',
+    description: 'Generate natural spoken-word voice note via Gemini TTS.',
     usage: '.voice <announcement text>',
     async execute(ctx) {
       if (!ctx.rawArgs) return { text: `Usage: ${ctx.prefix}voice <text>`, isError: true };
-      const res = await generateAiResponse({
-        prompt: `Rewrite this announcement so it sounds natural and crisp when read aloud as a WhatsApp voice note: ${ctx.rawArgs}`,
-        fast: true,
-      });
+      let spokenText = ctx.rawArgs;
+      try {
+        const res = await generateAiResponse({
+          prompt: `Rewrite this announcement cleanly so it sounds natural when spoken aloud (max 320 chars): ${ctx.rawArgs}`,
+          fast: true,
+        });
+        if (res.text) spokenText = res.text;
+      } catch {
+        // Proceed directly with rawArgs if LLM rewriting is unavailable
+      }
+      const tts = await synthesizeVoiceNote(spokenText);
+      if (tts.ok && tts.buffer) {
+        return {
+          text: `◈ *VOICE NOTE GENERATED*\n${spokenText}`,
+          audioBuffer: tts.buffer,
+          audioMime: tts.mime || 'audio/wav',
+          ptt: true,
+          metadata: { title: 'BWD-XMD Voice Note', fileName: 'bwd_voice_note.wav' },
+        };
+      }
       return {
-        text: `◈ *VOICE SCRIPT READY*\n${res.text}`,
-        audioBuffer: buildSynthToneWav(493.88, 2, 110),
-        audioMime: 'audio/wav',
+        text: `◈ *VOICE SCRIPT READY (TEXT-ONLY)*\n${spokenText}\n\n◇ Notice: Configure GEMINI_API_KEY in server environment to attach spoken WAV voice notes.`,
       };
     },
   },
@@ -890,23 +906,61 @@ export const v3AiAndMediaCommands: BotCommand[] = [
     name: 'document',
     aliases: ['fetchdoc'],
     category: 'DOWNLOAD',
-    description: 'Validate and inspect remote document URL headers safely (SSRF-protected).',
-    usage: '.document <https_url>',
+    description: 'Search or fetch verified documents/releases (PDF, ZIP, GitHub, SourceForge, Archive.org).',
+    usage: '.document <query or https_url>',
     async execute(ctx) {
-      const url = ctx.args[0];
-      if (!url || !isSafePublicHttpUrl(url)) {
-        return { text: `Provide a valid public http(s) URL.\nUsage: ${ctx.prefix}document https://example.com/file.pdf`, isError: true };
+      const target = ctx.rawArgs.trim();
+      if (!target) {
+        return { text: `Usage: ${ctx.prefix}document <search query, owner/repo, or https URL>`, isError: true };
       }
-      const res = await fetchWithTimeout(url, 8000, { method: 'HEAD' });
-      const contentType = res.headers.get('content-type') || 'unknown';
-      const contentLen = Number(res.headers.get('content-length') || 0);
+
+      const smart = await smartSearchAndDownload({
+        query: target,
+        kind: 'document',
+        sender: ctx.sender,
+        chatJid: ctx.chatJid,
+        isPrivileged: Boolean(ctx.isOwner || ctx.isVerifiedBotAdmin),
+      });
+      if (smart.status === 'downloaded') {
+        const r = smart.result;
+        return {
+          text: [
+            '◈ *VERIFIED DOCUMENT DELIVERY*',
+            `▣ Title  : ${r.title}`,
+            `◇ Source : ${r.sourceLabel}`,
+            `◇ Match  : ${Math.round(r.matchScore * 100)}% Verified (${(r.buffer.byteLength / 1024).toFixed(1)} KB)`,
+          ].join('\n'),
+          documentBuffer: r.buffer,
+          documentMime: r.mimeType,
+          documentFileName: r.fileName,
+          metadata: {
+            title: r.title,
+            fileName: r.fileName,
+            jobId: r.jobId,
+            adapterId: r.adapterId,
+            matchScore: r.matchScore,
+            mimeType: r.mimeType,
+          },
+        };
+      }
+
+      if (/^https?:\/\//i.test(target) && isSafePublicHttpUrl(target)) {
+        const res = await fetchWithTimeout(target, 8000, { method: 'HEAD' });
+        const contentType = res.headers.get('content-type') || 'unknown';
+        const contentLen = Number(res.headers.get('content-length') || 0);
+        return {
+          text: [
+            '◈ *DOCUMENT LINK INSPECTOR*',
+            `▣ Status: HTTP ${res.status}`,
+            `◇ Content-Type: ${contentType}`,
+            `◇ Size: ${contentLen ? `${(contentLen / 1024).toFixed(1)} KB` : 'Unknown'}`,
+          ].join('\n'),
+        };
+      }
+
       return {
-        text: [
-          '◈ *DOCUMENT LINK INSPECTOR*',
-          `▣ Status: HTTP ${res.status}`,
-          `◇ Content-Type: ${contentType}`,
-          `◇ Size: ${contentLen ? `${(contentLen / 1024).toFixed(1)} KB` : 'Unknown'}`,
-        ].join('\n'),
+        text: smart.status === 'ambiguous' ? 'Multiple documents matched — refine your query.' : smart.reason,
+        isError: true,
       };
     },
   },
@@ -1012,7 +1066,7 @@ export const v3AiAndMediaCommands: BotCommand[] = [
       }
 
       if (!videoBuffer) {
-        const fallbackVideo = await searchAndDownloadFullVideo(`${ctx.rawArgs} trailer`);
+        const fallbackVideo = await searchAndDownloadFullVideo(ctx.rawArgs);
         if (fallbackVideo?.videoBuffer) {
           videoBuffer = fallbackVideo.videoBuffer;
           title = fallbackVideo.title || title;
@@ -1022,7 +1076,7 @@ export const v3AiAndMediaCommands: BotCommand[] = [
       }
 
       if (!m && !videoBuffer) {
-        return { text: `No trailer metadata found for "${ctx.rawArgs}".`, isError: true };
+        return { text: `No exact trailer match found for "${ctx.rawArgs}".`, isError: true };
       }
 
       return {
@@ -1046,7 +1100,7 @@ export const v3AiAndMediaCommands: BotCommand[] = [
     name: 'radiolist',
     aliases: ['stations'],
     category: 'AUDIO',
-    description: 'View global music genres covered by BUSH BOT V3.',
+    description: 'View global music genres covered by BWD-XMD V4.',
     usage: '.radiolist',
     execute() {
       return {

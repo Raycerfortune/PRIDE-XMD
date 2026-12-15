@@ -65,6 +65,7 @@ export type MediaSeason =
 
 export interface CommandContext {
   commandName: string;
+  invokedAlias?: string;
   sender: string;
   senderName: string;
   chatJid: string;
@@ -128,6 +129,11 @@ export interface CommandResponse {
   videoAsset?: VideoAsset | null;
   videoBuffer?: Buffer;
   videoMime?: string;
+  gifPlayback?: boolean;
+  ptt?: boolean;
+  documentBuffer?: Buffer;
+  documentMime?: string;
+  documentFileName?: string;
   poll?: { name: string; values: string[]; selectableCount?: number };
   menuView?: {
     view: 'main' | 'category';
@@ -290,12 +296,16 @@ export interface AntiDeleteRecord {
 
 export interface DownloadLogEntry {
   id: string;
+  jobId?: string;
   command: string;
   queryOrUrl: string;
-  mediaKind: 'audio' | 'video' | 'document';
+  mediaKind: 'audio' | 'video' | 'image' | 'gif' | 'document';
   title: string;
   sizeBytes: number;
   sourceLabel: string;
+  adapterId?: string;
+  matchScore?: number;
+  mimeType?: string;
   status: 'success' | 'failed';
   error?: string;
   timestamp: number;
@@ -380,6 +390,7 @@ export interface BotSettings {
   autoReplyEnabled: boolean;
   aiBrainEnabled: boolean;
   awayModeEnabled: boolean;
+  awayReplyMode?: 'text' | 'voice' | 'both';
   awayMessage: string;
   autoWarnUnpairedEnabled: boolean;
   warningThreshold: number;
@@ -401,6 +412,7 @@ export interface BotSettings {
   antiFloodEnabled: boolean;
   antiFloodLimit: number;
   antiDeleteEnabled: boolean;
+  antiDeleteSendToChat?: boolean;
   antiDeleteRetentionDays: number;
   antiDeleteEncryptAtRest: boolean;
   antiCallEnabled: boolean;

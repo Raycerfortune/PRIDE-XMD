@@ -31,7 +31,7 @@ export function sanitizeMediaFilename(name: string, ext: string): string {
     .replace(/[^a-zA-Z0-9._-]+/g, '_')
     .replace(/^_+|_+$/g, '')
     .slice(0, 72);
-  return `${clean || 'bushbot_media'}.${ext.replace(/^\./, '')}`;
+  return `${clean || 'bwd_xmd_media'}.${ext.replace(/^\./, '')}`;
 }
 
 export function formatDurationSec(sec?: number): string {
@@ -73,6 +73,14 @@ export async function downloadMediaBuffer(
     }
     const buffer = Buffer.from(arr);
     const contentType = (res.headers.get('content-type') || '').toLowerCase();
+    const headStr = buffer.subarray(0, 160).toString('utf8').trimStart().toLowerCase();
+    if (
+      contentType.includes('text/html') ||
+      headStr.startsWith('<!doctype html') ||
+      headStr.startsWith('<html')
+    ) {
+      return { ok: false, error: 'Upstream returned HTML instead of a media binary.' };
+    }
     return { ok: true, buffer, contentType };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : 'Download timed out or failed.' };
@@ -105,11 +113,32 @@ export interface DownloadedVideoResult {
   videoMime?: string;
 }
 
+const MATCH_STOP_WORDS = new Set([
+  'the',
+  'and',
+  'for',
+  'with',
+  'feat',
+  'ft',
+  'official',
+  'video',
+  'audio',
+  'music',
+  'song',
+  'track',
+  'full',
+  'mp3',
+  'mp4',
+  'download',
+  'hd',
+  'hq',
+]);
+
 function queryTokenOverlap(text: string, query: string): number {
   const words = query
     .toLowerCase()
     .split(/[^a-z0-9]+/)
-    .filter((w) => w.length >= 2);
+    .filter((w) => w.length >= 2 && !MATCH_STOP_WORDS.has(w));
   if (words.length === 0) return 0;
   const hay = text.toLowerCase();
   const hits = words.filter((w) => hay.includes(w)).length;
@@ -119,7 +148,7 @@ function queryTokenOverlap(text: string, query: string): number {
 async function tryAudiusFullAudio(query: string): Promise<DownloadedAudioResult | null> {
   try {
     const res = await fetchWithTimeout(
-      `https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=BUSHBOT`,
+      `https://discoveryprovider.audius.co/v1/tracks/search?query=${encodeURIComponent(query)}&app_name=BWD_XMD`,
       7000
     );
     if (!res.ok) return null;
@@ -127,22 +156,22 @@ async function tryAudiusFullAudio(query: string): Promise<DownloadedAudioResult 
     const tracks = (json.data || []).filter((t) => t.id && t.is_streamable !== false);
     if (tracks.length === 0) return null;
 
-    // Prefer full-length songs (>= 45s) with high query relevance
     const scored = tracks
       .map((t) => {
         const title = String(t.title || '');
         const artist = String(t.user?.name || '');
         const duration = Number(t.duration || 0);
         const overlap = queryTokenOverlap(`${title} ${artist}`, query);
-        const durationBonus = duration >= 60 ? 3 : duration >= 45 ? 1.5 : 0;
+        const durationBonus = duration >= 60 ? 2 : duration >= 45 ? 1 : 0;
         const score = overlap * 5 + durationBonus + Math.min(1, Number(t.play_count || 0) / 50000);
-        return { track: t, score };
+        return { track: t, overlap, score };
       })
+      .filter((x) => x.overlap >= 0.55)
       .sort((a, b) => b.score - a.score);
 
     for (const candidate of scored.slice(0, 3)) {
       const t = candidate.track;
-      const streamUrl = `https://discoveryprovider.audius.co/v1/tracks/${encodeURIComponent(String(t.id))}/stream?app_name=BUSHBOT`;
+      const streamUrl = `https://discoveryprovider.audius.co/v1/tracks/${encodeURIComponent(String(t.id))}/stream?app_name=BWD_XMD`;
       const dl = await downloadMediaBuffer(streamUrl, 25_000);
       if (dl.ok && dl.buffer && dl.buffer.byteLength >= 8192) {
         const title = String(t.title || query);
@@ -172,7 +201,7 @@ async function tryArchiveFullAudio(query: string): Promise<DownloadedAudioResult
   try {
     const qStr = `mediatype:audio AND (${query})`;
     const res = await fetchWithTimeout(
-      `https://archive.org/advancedsearch.php?q=${encodeURIComponent(qStr)}&fl[]=identifier,title,creator&rows=4&output=json`,
+      `https://archive.org/advancedsearch.php?q=${encodeURIComponent(qStr)}&fl[]=identifier,title,creator&rows=5&output=json`,
       7000
     );
     if (!res.ok) return null;
@@ -182,6 +211,10 @@ async function tryArchiveFullAudio(query: string): Promise<DownloadedAudioResult
     const docs = json.response?.docs || [];
     for (const doc of docs) {
       if (!doc.identifier) continue;
+      const title = String(doc.title || doc.identifier);
+      const artist = String(doc.creator || 'Internet Archive');
+      if (queryTokenOverlap(`${title} ${artist}`, query) < 0.55) continue;
+
       const metaRes = await fetchWithTimeout(
         `https://archive.org/metadata/${encodeURIComponent(doc.identifier)}/files`,
         7000
@@ -199,8 +232,6 @@ async function tryArchiveFullAudio(query: string): Promise<DownloadedAudioResult
       const fileUrl = `https://archive.org/download/${encodeURIComponent(doc.identifier)}/${encodeURIComponent(audioFile.name)}`;
       const dl = await downloadMediaBuffer(fileUrl, 28_000);
       if (dl.ok && dl.buffer) {
-        const title = String(doc.title || query);
-        const artist = String(doc.creator || 'Internet Archive');
         const ext = audioFile.name.split('.').pop()?.toLowerCase() || 'mp3';
         return {
           title,
@@ -224,12 +255,14 @@ async function tryArchiveFullAudio(query: string): Promise<DownloadedAudioResult
 async function tryItunesAudio(query: string): Promise<DownloadedAudioResult | null> {
   try {
     const res = await fetchWithTimeout(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=1`,
+      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=3`,
       6000
     );
     if (!res.ok) return null;
     const json = (await res.json()) as { results?: Array<Record<string, any>> };
-    const item = json.results?.[0];
+    const item = (json.results || []).find(
+      (r) => queryTokenOverlap(`${r.trackName || ''} ${r.artistName || ''} ${r.collectionName || ''}`, query) >= 0.55
+    );
     if (!item) return null;
 
     let audioBuffer: Buffer | undefined;
@@ -262,22 +295,16 @@ async function tryItunesAudio(query: string): Promise<DownloadedAudioResult | nu
 }
 
 export async function searchAndDownloadFullAudio(query: string): Promise<DownloadedAudioResult | null> {
-  // 1. Try full-length open stream (Audius)
   const audius = await tryAudiusFullAudio(query);
   if (audius?.audioBuffer) return audius;
 
-  // 2. Try Archive.org full-length audio
   const archive = await tryArchiveFullAudio(query);
   if (archive?.audioBuffer) return archive;
 
-  // 3. Fall back to iTunes audio catalog
   return tryItunesAudio(query);
 }
 
-async function tryArchiveFullVideo(
-  query: string,
-  requireStrongTitleMatch = false
-): Promise<DownloadedVideoResult | null> {
+async function tryArchiveFullVideo(query: string): Promise<DownloadedVideoResult | null> {
   try {
     const qStr = `mediatype:movies AND (${query}) AND format:MPEG4`;
     const res = await fetchWithTimeout(
@@ -292,7 +319,8 @@ async function tryArchiveFullVideo(
     for (const doc of docs) {
       if (!doc.identifier) continue;
       const title = String(doc.title || doc.identifier);
-      if (requireStrongTitleMatch && queryTokenOverlap(`${title} ${doc.creator || ''}`, query) < 0.5) {
+      const artist = String(doc.creator || 'Archive.org');
+      if (queryTokenOverlap(`${title} ${artist}`, query) < 0.55) {
         continue;
       }
       const metaRes = await fetchWithTimeout(
@@ -311,13 +339,11 @@ async function tryArchiveFullVideo(
         })
         .sort((a, b) => Number(a.size || 0) - Number(b.size || 0));
 
-      // Prefer a mid-sized full video (avoid giant slow blobs when reasonable HD mp4 exists)
       const chosen = mp4Files.find((f) => Number(f.size || 0) >= 400_000) || mp4Files[0];
       if (!chosen?.name) continue;
       const fileUrl = `https://archive.org/download/${encodeURIComponent(doc.identifier)}/${encodeURIComponent(chosen.name)}`;
       const dl = await downloadMediaBuffer(fileUrl, 30_000);
       if (dl.ok && dl.buffer) {
-        const artist = String(doc.creator || 'Archive.org');
         return {
           title,
           artist,
@@ -339,12 +365,14 @@ async function tryArchiveFullVideo(
 async function tryItunesMusicVideo(query: string): Promise<DownloadedVideoResult | null> {
   try {
     const res = await fetchWithTimeout(
-      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=musicVideo&limit=1`,
+      `https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=musicVideo&limit=3`,
       6000
     );
     if (!res.ok) return null;
     const json = (await res.json()) as { results?: Array<Record<string, any>> };
-    const item = json.results?.[0];
+    const item = (json.results || []).find(
+      (r) => queryTokenOverlap(`${r.trackName || ''} ${r.artistName || ''}`, query) >= 0.55
+    );
     if (!item) return null;
 
     let videoBuffer: Buffer | undefined;
@@ -373,17 +401,11 @@ async function tryItunesMusicVideo(query: string): Promise<DownloadedVideoResult
 }
 
 export async function searchAndDownloadFullVideo(query: string): Promise<DownloadedVideoResult | null> {
-  // 1. Prefer full Archive.org MP4 if title closely matches query
-  const strongArchive = await tryArchiveFullVideo(query, true);
+  const strongArchive = await tryArchiveFullVideo(query);
   if (strongArchive?.videoBuffer) return strongArchive;
 
-  // 2. Check official Music Video MP4 when query matches artist/track
   const mv = await tryItunesMusicVideo(query);
   if (mv?.videoBuffer) return mv;
 
-  // 3. Fallback to broader Archive.org full MP4 match
-  const anyArchive = await tryArchiveFullVideo(query, false);
-  if (anyArchive?.videoBuffer) return anyArchive;
-
-  return mv;
+  return null;
 }

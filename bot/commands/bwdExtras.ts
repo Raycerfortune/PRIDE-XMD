@@ -1,7 +1,11 @@
 import { antiDeleteService } from '../lib/antiDeleteService.js';
 import { commandRegistry } from '../lib/commandRegistry.js';
 import { db } from '../lib/database.js';
-import { searchAndDownloadFullAudio } from '../lib/mediaDownloader.js';
+import {
+  getDownloadJobs,
+  listSourceAdaptersStatus,
+  smartSearchAndDownload,
+} from '../lib/smartDownloadEngine.js';
 import { fetchWithTimeout, formatEatDateTime } from '../lib/utilities.js';
 import { welcomeAudioEngine } from '../lib/welcomeAudioEngine.js';
 import { welcomeService } from '../lib/welcomeService.js';
@@ -13,22 +17,29 @@ export const bwdExtrasCommands: BotCommand[] = [
     name: 'dlstats',
     aliases: ['downloadstats'],
     category: 'DOWNLOADS',
-    description: 'View download engine metrics, success rate, and total bytes delivered.',
+    description: 'View 20-source download engine metrics, active jobs, success rate, and total bytes delivered.',
     usage: '.dlstats',
     execute() {
       const logs = db.getDownloadLogs(150);
       const ok = logs.filter((l) => l.status === 'success');
       const totalMb = (ok.reduce((s, l) => s + (l.sizeBytes || 0), 0) / (1024 * 1024)).toFixed(2);
+      const sources = listSourceAdaptersStatus();
+      const activeAdapters = sources.filter((s) => s.active).length;
+      const running = getDownloadJobs().filter((j) => j.status === 'searching' || j.status === 'downloading').length;
       return {
         text: [
           '┏━━━━━━━━━━━━━━━━━━━━━━┓',
-          '📥 *BWD-XMD DOWNLOAD ENGINE*',
+          '📥 *BWD-XMD 20-SOURCE ENGINE*',
           '┗━━━━━━━━━━━━━━━━━━━━━━┛',
-          `◇ Logged Transfers : ${logs.length}`,
-          `◇ Successful       : ${ok.length}`,
-          `◇ Failed           : ${logs.length - ok.length}`,
-          `◇ Volume Delivered : ${totalMb} MB (50 MB max/file)`,
-          ok[0] ? `◇ Latest Asset     : ${ok[0].title} (${ok[0].sourceLabel})` : '◇ Latest Asset     : None recorded yet',
+          `◇ Registered Sources : ${sources.length} (${activeAdapters} ready now)`,
+          `◇ Active Jobs        : ${running} / 6 max concurrent`,
+          `◇ Logged Transfers   : ${logs.length}`,
+          `◇ Successful         : ${ok.length}`,
+          `◇ Failed             : ${logs.length - ok.length}`,
+          `◇ Volume Delivered   : ${totalMb} MB (50 MB max/file)`,
+          ok[0]
+            ? `◇ Latest Asset       : ${ok[0].title} (${ok[0].sourceLabel}${ok[0].matchScore ? ` · ${Math.round(ok[0].matchScore * 100)}%` : ''})`
+            : '◇ Latest Asset       : None recorded yet',
         ].join('\n'),
       };
     },
@@ -37,7 +48,7 @@ export const bwdExtrasCommands: BotCommand[] = [
     name: 'dlhistory',
     aliases: ['downloads'],
     category: 'DOWNLOADS',
-    description: 'List recent full-length audio and video downloads processed by BWD-XMD.',
+    description: 'List recent verified downloads processed by the 20-source engine.',
     usage: '.dlhistory',
     execute() {
       const logs = db.getDownloadLogs(10);
@@ -46,10 +57,10 @@ export const bwdExtrasCommands: BotCommand[] = [
       }
       return {
         text: [
-          '◈ *RECENT MEDIA DOWNLOADS*',
+          '◈ *RECENT VERIFIED DOWNLOADS*',
           ...logs.map(
             (l, i) =>
-              `${i + 1}. [${l.mediaKind.toUpperCase()}] ${l.title} (${(l.sizeBytes / 1024 / 1024).toFixed(2)} MB) — ${l.status.toUpperCase()}`
+              `${i + 1}. [${l.mediaKind.toUpperCase()}] ${l.title} (${(l.sizeBytes / 1024 / 1024).toFixed(2)} MB${l.matchScore ? ` · ${Math.round(l.matchScore * 100)}%` : ''}${l.adapterId ? ` · ${l.adapterId}` : ''}) — ${l.status.toUpperCase()}`
           ),
         ].join('\n'),
       };
@@ -59,31 +70,40 @@ export const bwdExtrasCommands: BotCommand[] = [
     name: 'audius',
     aliases: ['audiusdl'],
     category: 'DOWNLOADS',
-    description: 'Search and download full open-stream audio directly from Audius.',
+    description: 'Search and download exact matching open-stream audio directly from Audius.',
     usage: '.audius <song or artist>',
     async execute(ctx) {
       if (!ctx.rawArgs) {
         return { text: `Usage: ${ctx.prefix}audius <song or artist>`, isError: true };
       }
-      const res = await searchAndDownloadFullAudio(ctx.rawArgs);
-      if (!res?.audioBuffer) {
-        return { text: `No downloadable Audius audio found for "${ctx.rawArgs}".`, isError: true };
-      }
-      db.recordDownloadLog({
-        command: 'audius',
-        queryOrUrl: ctx.rawArgs,
-        mediaKind: 'audio',
-        title: res.title,
-        sizeBytes: res.audioBuffer.byteLength,
-        sourceLabel: res.sourceLabel,
-        status: 'success',
+      const outcome = await smartSearchAndDownload({
+        query: ctx.rawArgs,
+        kind: 'audio',
+        sender: ctx.sender,
+        chatJid: ctx.chatJid,
+        isPrivileged: Boolean(ctx.isOwner || ctx.isVerifiedBotAdmin),
       });
+      if (outcome.status !== 'downloaded') {
+        const msg =
+          outcome.status === 'ambiguous'
+            ? `Multiple close tracks matched "${ctx.rawArgs}": ${outcome.candidates.map((c) => c.title).join(', ')}. Be more specific.`
+            : outcome.reason;
+        return { text: `No exact Audius/open track matched "${ctx.rawArgs}".\n${msg}`, isError: true };
+      }
+      const r = outcome.result;
       return {
-        text: `🎧 *AUDIUS FULL AUDIO*\n◇ Title: ${res.title}\n◇ Artist: ${res.artist}\n◇ Size: ${(res.audioBuffer.byteLength / 1024 / 1024).toFixed(2)} MB`,
-        audioBuffer: res.audioBuffer,
-        audioMime: res.audioMime || 'audio/mpeg',
-        imageUrl: res.imageUrl,
-        metadata: { title: res.title, fileName: res.fileName },
+        text: `🎧 *AUDIUS VERIFIED AUDIO*\n◇ Title: ${r.title}\n◇ Artist: ${r.artist}\n◇ Match: ${Math.round(r.matchScore * 100)}%\n◇ Size: ${(r.buffer.byteLength / 1024 / 1024).toFixed(2)} MB`,
+        audioBuffer: r.buffer,
+        audioMime: r.mimeType,
+        imageUrl: r.imageUrl,
+        metadata: {
+          title: r.title,
+          fileName: r.fileName,
+          jobId: r.jobId,
+          adapterId: r.adapterId,
+          matchScore: r.matchScore,
+          sourceLabel: r.sourceLabel,
+        },
       };
     },
   },
@@ -91,10 +111,33 @@ export const bwdExtrasCommands: BotCommand[] = [
     name: 'archive',
     aliases: ['ia'],
     category: 'DOWNLOADS',
-    description: 'Search public-domain items on Internet Archive.',
-    usage: '.archive <query>',
+    description: 'Search or download verified public-domain items from Internet Archive.',
+    usage: '.archive <query> | .archive dl <query>',
     async execute(ctx) {
       if (!ctx.rawArgs) return { text: `Usage: ${ctx.prefix}archive <query>`, isError: true };
+      const isDl = ctx.args[0]?.toLowerCase() === 'dl' || ctx.args[0]?.toLowerCase() === 'get';
+      if (isDl) {
+        const q = ctx.args.slice(1).join(' ').trim();
+        if (!q) return { text: `Usage: ${ctx.prefix}archive dl <title>`, isError: true };
+        const outcome = await smartSearchAndDownload({
+          query: q,
+          kind: 'audio',
+          sender: ctx.sender,
+          chatJid: ctx.chatJid,
+          isPrivileged: Boolean(ctx.isOwner || ctx.isVerifiedBotAdmin),
+        });
+        if (outcome.status === 'downloaded') {
+          const r = outcome.result;
+          return {
+            text: `◈ *ARCHIVE MEDIA DELIVERED*\n▣ ${r.title} (${Math.round(r.matchScore * 100)}% verified match)`,
+            audioBuffer: r.buffer,
+            audioMime: r.mimeType,
+            metadata: { title: r.title, fileName: r.fileName, jobId: r.jobId, adapterId: r.adapterId, matchScore: r.matchScore },
+          };
+        }
+        return { text: outcome.status === 'ambiguous' ? 'Be more specific to download directly.' : outcome.reason, isError: true };
+      }
+
       try {
         const res = await fetchWithTimeout(
           `https://archive.org/advancedsearch.php?q=${encodeURIComponent(ctx.rawArgs)}&fl[]=identifier,title,mediatype,creator&rows=5&output=json`,
@@ -113,6 +156,8 @@ export const bwdExtrasCommands: BotCommand[] = [
               (d, i) =>
                 `${i + 1}. *${d.title || d.identifier}* [${d.mediatype || 'item'}]\n   https://archive.org/details/${d.identifier}`
             ),
+            '',
+            `Tip: Use ${ctx.prefix}archive dl <exact title> to attach verified audio directly.`,
           ].join('\n'),
         };
       } catch (err) {
@@ -154,26 +199,33 @@ export const bwdExtrasCommands: BotCommand[] = [
     },
   },
 
-  // AUTOMATIONS — Welcome & Anti-Delete Vault
+  // AUTOMATIONS — Welcome & Anti-Delete Direct Recovery + Vault
   {
     name: 'antidelete',
     aliases: ['antideletevault'],
     category: 'AUTOMATIONS',
-    description: 'Toggle privacy-conscious AES-256-GCM anti-delete capture and retention policy.',
-    usage: '.antidelete <on | off | status | days <1-90>>',
+    description: 'Configure anti-delete automatic chat/DM recovery & encrypted vault retention.',
+    usage: '.antidelete <on | off | chat on | chat off | status | days <1-90>>',
     adminOnly: true,
     execute(ctx) {
       const sub = (ctx.args[0] || 'status').toLowerCase();
       if (sub === 'on') {
         const updated = db.updateSettings({ antiDeleteEnabled: true });
         return {
-          text: `🛡️ *ANTI-DELETE ENABLED*\nEncryption: AES-256-GCM · Retention: ${updated.antiDeleteRetentionDays} day(s).\nNote: Only messages received while live socket is online can be preserved; admin access is audit-logged.`,
+          text: `🛡️ *ANTI-DELETE ENABLED*\nDirect Chat/DM Recovery: ${updated.antiDeleteSendToChat !== false ? 'ON (Re-sends deleted text & media in chat)' : 'OFF (Vault only)'}\nEncryption: AES-256-GCM · Retention: ${updated.antiDeleteRetentionDays} day(s).`,
         };
       }
       if (sub === 'off') {
         db.updateSettings({ antiDeleteEnabled: false });
         return {
-          text: `🛡️ *ANTI-DELETE PAUSED*\nNew messages will not be archived. Run ${ctx.prefix}antideletepurge to wipe retained records.`,
+          text: `🛡️ *ANTI-DELETE PAUSED*\nNew messages will not be captured. Run ${ctx.prefix}antideletepurge to wipe retained vault records.`,
+        };
+      }
+      if (sub === 'chat' && (ctx.args[1] === 'on' || ctx.args[1] === 'off')) {
+        const nextChat = ctx.args[1].toLowerCase() === 'on';
+        db.updateSettings({ antiDeleteSendToChat: nextChat });
+        return {
+          text: `🛡️ *ANTI-DELETE CHAT RECOVERY*\nDirect in-chat/DM deleted text & media display is now *${nextChat ? 'ON' : 'OFF (Vault-only)'}*.`,
         };
       }
       if (sub === 'days' && ctx.args[1]) {
@@ -185,8 +237,9 @@ export const bwdExtrasCommands: BotCommand[] = [
       const count = db.getAntiDeleteRecords().length;
       return {
         text: [
-          '◈ *ANTI-DELETE VAULT STATUS*',
+          '◈ *ANTI-DELETE RECOVERY STATUS*',
           `◇ Enabled          : ${s.antiDeleteEnabled ? 'YES' : 'NO'}`,
+          `◇ Chat/DM Delivery : ${s.antiDeleteSendToChat !== false ? 'ON (Direct chat & media recovery)' : 'OFF (Vault-only)'}`,
           `◇ Encryption       : ${s.antiDeleteEncryptAtRest ? 'AES-256-GCM' : 'Disabled'}`,
           `◇ Retention Period : ${s.antiDeleteRetentionDays} day(s)`,
           `◇ Retained Records : ${count}`,

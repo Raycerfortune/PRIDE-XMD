@@ -182,6 +182,7 @@ export async function executeCommandText(input: ExecuteCommandInput): Promise<Co
 
   const ctx: CommandContext = {
     commandName: command.name,
+    invokedAlias: cmdToken,
     sender: input.sender,
     senderName: commanderName,
     chatJid: input.chatJid,
@@ -229,23 +230,82 @@ export async function executeCommandText(input: ExecuteCommandInput): Promise<Co
     const durationMs = Math.max(1, Date.now() - startedAt);
     db.recordCommandExecution(command.name, durationMs, Boolean(response.isError));
 
-    // Record download engine log whenever a command delivers a downloaded audio or video buffer
-    if (!response.isError && (response.audioBuffer || response.videoBuffer) && command.category === 'DOWNLOADS') {
+    // Record download engine log when a DOWNLOAD/DOWNLOADS command returns verified media not already logged by jobId
+    const hasDownloadPayload = Boolean(
+      response.audioBuffer || response.videoBuffer || response.documentBuffer || response.imageDataUrl
+    );
+    if (
+      !response.isError &&
+      hasDownloadPayload &&
+      (command.category === 'DOWNLOAD' || command.category === 'DOWNLOADS') &&
+      !response.metadata?.jobId
+    ) {
       db.recordDownloadLog({
         command: command.name,
         queryOrUrl: ctx.rawArgs || command.name,
-        mediaKind: response.videoBuffer ? 'video' : 'audio',
+        mediaKind: response.gifPlayback
+          ? 'gif'
+          : response.videoBuffer
+            ? 'video'
+            : response.documentBuffer
+              ? 'document'
+              : response.imageDataUrl
+                ? 'image'
+                : 'audio',
         title:
           typeof response.metadata?.title === 'string'
             ? response.metadata.title
             : ctx.rawArgs || command.name,
-        sizeBytes: (response.videoBuffer || response.audioBuffer)?.byteLength || 0,
-        sourceLabel: 'BWD-XMD Media Downloader',
+        sizeBytes: (response.videoBuffer || response.audioBuffer || response.documentBuffer)?.byteLength || 0,
+        sourceLabel:
+          typeof response.metadata?.sourceLabel === 'string'
+            ? response.metadata.sourceLabel
+            : 'BWD-XMD Media Downloader',
         status: 'success',
       });
     }
 
-    // Audio attachments are strictly restricted to the .menu command per user instruction.
+    // Strict Audio Lock: built-in menu audio tracks only play on .menu (and explicit audio deck commands), never on general/status/utility commands.
+    const ALLOWED_TRACK_AUDIO_COMMANDS = new Set([
+      'menu',
+      'audio',
+      'afrobeat',
+      'rap',
+      'randomsong',
+      'nexttrack',
+      'bass',
+      'nightcore',
+      'slow',
+      'tomp3',
+      'regionalmusic',
+      'seasonalmix',
+    ]);
+    const ALLOWED_BUFFER_AUDIO_COMMANDS = new Set([
+      ...ALLOWED_TRACK_AUDIO_COMMANDS,
+      'song',
+      'play',
+      'ytmp3',
+      'youtube',
+      'spotify',
+      'download',
+      'media',
+      'audius',
+      'archive',
+      'tts',
+      'voice',
+      'ringtone',
+      'looper',
+      'welcomeaudio',
+      'welcomepreview',
+    ]);
+    if (!ALLOWED_TRACK_AUDIO_COMMANDS.has(command.name)) {
+      response.audioTrack = null;
+    }
+    if (!ALLOWED_BUFFER_AUDIO_COMMANDS.has(command.name)) {
+      response.audioBuffer = undefined;
+      response.audioMime = undefined;
+      response.ptt = undefined;
+    }
 
     db.addLog({
       level: response.isError ? 'warn' : 'info',

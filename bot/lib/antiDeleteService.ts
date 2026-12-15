@@ -54,7 +54,49 @@ export interface DecryptedAntiDeleteView {
   deletedBy: string | null;
 }
 
+export interface RecoveredMediaItem {
+  mediaType: 'image' | 'video' | 'audio' | 'document' | 'sticker';
+  buffer: Buffer;
+  mimeType: string;
+  fileName?: string;
+  caption?: string;
+  storedAt: number;
+}
+
+const MAX_MEDIA_CACHE_ENTRIES = 30;
+const MAX_SINGLE_MEDIA_BYTES = 16 * 1024 * 1024;
+const MEDIA_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
 export class AntiDeleteService {
+  private mediaCache = new Map<string, RecoveredMediaItem>();
+
+  private pruneMediaCache(): void {
+    const now = Date.now();
+    for (const [k, v] of this.mediaCache.entries()) {
+      if (now - v.storedAt > MEDIA_CACHE_TTL_MS) {
+        this.mediaCache.delete(k);
+      }
+    }
+    while (this.mediaCache.size > MAX_MEDIA_CACHE_ENTRIES) {
+      const oldestKey = this.mediaCache.keys().next().value;
+      if (!oldestKey) break;
+      this.mediaCache.delete(oldestKey);
+    }
+  }
+
+  captureIncomingMediaBuffer(
+    messageId: string,
+    media: Omit<RecoveredMediaItem, 'storedAt'>
+  ): void {
+    const settings = db.getSettings();
+    if (!settings.antiDeleteEnabled || !messageId) return;
+    if (!media.buffer || media.buffer.byteLength === 0 || media.buffer.byteLength > MAX_SINGLE_MEDIA_BYTES) {
+      return;
+    }
+    this.mediaCache.set(messageId, { ...media, storedAt: Date.now() });
+    this.pruneMediaCache();
+  }
+
   captureIncomingMessage(params: {
     messageId: string;
     sessionPhone: string;
@@ -66,7 +108,9 @@ export class AntiDeleteService {
   }): void {
     const settings = db.getSettings();
     if (!settings.antiDeleteEnabled) return;
-    const cleanText = (params.text || '').trim();
+    const rawText = (params.text || '').trim();
+    const isNonTextMedia = params.mediaType && params.mediaType !== 'text';
+    const cleanText = rawText || (isNonTextMedia ? `[${params.mediaType.toUpperCase()} ATTACHMENT]` : '');
     if (!cleanText || !params.messageId) return;
 
     const retentionDays = Math.max(1, Math.min(90, settings.antiDeleteRetentionDays || 7));
@@ -112,6 +156,28 @@ export class AntiDeleteService {
     return db.markAntiDeleteRevoked(messageId, actor);
   }
 
+  recoverDeletedMessage(
+    messageId: string,
+    actor: string
+  ): {
+    record: AntiDeleteRecord | null;
+    decryptedContent: string;
+    media: RecoveredMediaItem | null;
+  } {
+    const record = this.markMessageDeleted(messageId, actor);
+    this.pruneMediaCache();
+    const media = messageId ? this.mediaCache.get(messageId) || null : null;
+    if (messageId) {
+      this.mediaCache.delete(messageId);
+    }
+    const decryptedContent = record
+      ? record.encrypted
+        ? decryptText(record.iv, record.authTag, record.ciphertext)
+        : record.ciphertext
+      : '';
+    return { record, decryptedContent, media };
+  }
+
   getDecryptedRecordsForAdmin(
     actor: string,
     role: 'owner' | 'admin',
@@ -145,6 +211,7 @@ export class AntiDeleteService {
   }
 
   disableAndPurge(actor: string, role: 'owner' | 'admin'): { purgedCount: number } {
+    this.mediaCache.clear();
     const purgedCount = db.purgeAllAntiDeleteRecords();
     db.updateSettings({ antiDeleteEnabled: false });
     db.addAuditLog({

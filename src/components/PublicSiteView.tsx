@@ -2,8 +2,10 @@ import React, { useEffect, useState } from 'react';
 import {
   ArrowRight,
   BookOpen,
+  Check,
   CheckCircle2,
   Code2,
+  Copy,
   Cpu,
   Layers,
   Mail,
@@ -19,6 +21,42 @@ import projAiLearningImg from '../assets/images/bwd_project_ailearning_179717691
 import projCloudImg from '../assets/images/bwd_project_cloud_1797176916925.jpg';
 
 export type PublicPageId = 'home' | 'services' | 'learning' | 'projects' | 'updates' | 'contact';
+
+const PUBLIC_SOURCE_CATALOG: Array<{
+  name: string;
+  domain: string;
+  kinds: Array<'Audio' | 'Video' | 'Images' | 'GIFs' | 'Documents'>;
+}> = [
+  { name: 'Mdundo', domain: 'mdundo.com', kinds: ['Audio'] },
+  { name: 'Audiomack', domain: 'audiomack.com', kinds: ['Audio'] },
+  { name: 'SoundCloud', domain: 'soundcloud.com', kinds: ['Audio'] },
+  { name: 'Bandcamp', domain: 'bandcamp.com', kinds: ['Audio'] },
+  { name: 'Jamendo', domain: 'jamendo.com', kinds: ['Audio'] },
+  { name: 'Free Music Archive', domain: 'freemusicarchive.org', kinds: ['Audio'] },
+  { name: 'Internet Archive', domain: 'archive.org', kinds: ['Audio', 'Video', 'Images', 'Documents'] },
+  { name: 'YouTube Music', domain: 'music.youtube.com', kinds: ['Audio'] },
+  { name: 'YouTube', domain: 'youtube.com', kinds: ['Video', 'Audio'] },
+  { name: 'Pixabay', domain: 'pixabay.com', kinds: ['Images', 'Video', 'Audio'] },
+  { name: 'Pexels', domain: 'pexels.com', kinds: ['Images', 'Video'] },
+  { name: 'Unsplash', domain: 'unsplash.com', kinds: ['Images'] },
+  { name: 'Mixkit', domain: 'mixkit.co', kinds: ['Video', 'Audio'] },
+  { name: 'Coverr', domain: 'coverr.co', kinds: ['Video'] },
+  { name: 'Videvo', domain: 'videvo.net', kinds: ['Video', 'Audio'] },
+  { name: 'GIPHY', domain: 'giphy.com', kinds: ['GIFs', 'Images'] },
+  { name: 'Tenor', domain: 'tenor.com', kinds: ['GIFs', 'Images'] },
+  { name: 'Wikimedia Commons', domain: 'commons.wikimedia.org', kinds: ['Images', 'Audio', 'Video', 'Documents'] },
+  { name: 'GitHub', domain: 'github.com', kinds: ['Documents'] },
+  { name: 'SourceForge', domain: 'sourceforge.net', kinds: ['Documents'] },
+];
+
+const COMMAND_EXAMPLES = [
+  { cmd: '.menu', detail: 'Opens the 16-category interactive menu with rotating banner and track.' },
+  { cmd: '.away', detail: 'Activates your personal text & voice assistant until you send .back.' },
+  { cmd: '.back', detail: 'Stops the away assistant immediately upon your return.' },
+  { cmd: '.play Burna Boy', detail: 'Matches and delivers verified audio across configured sources.' },
+  { cmd: '.archive NASA Apollo 11', detail: 'Retrieves exact public-domain video or audio directly in chat.' },
+  { cmd: '.antidelete chat on', detail: 'Restores deleted text and media directly inside the active DM or group.' },
+];
 
 interface Props {
   activePage: PublicPageId;
@@ -61,6 +99,8 @@ export const PublicSiteView: React.FC<Props> = ({
   const [quizFeedback, setQuizFeedback] = useState<string | null>(null);
   const [projectFilter, setProjectFilter] = useState<'ALL' | 'Completed' | 'Ongoing' | 'Upcoming'>('ALL');
   const [trackFilter, setTrackFilter] = useState<string>('ALL');
+  const [sourceKindFilter, setSourceKindFilter] = useState<'All' | 'Audio' | 'Video' | 'Images' | 'GIFs' | 'Documents'>('All');
+  const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
 
   // Contact form state
   const [contactName, setContactName] = useState('');
@@ -141,33 +181,48 @@ export const PublicSiteView: React.FC<Props> = ({
     }
   }
 
+  async function handleCopyCommand(cmd: string) {
+    try {
+      await navigator.clipboard.writeText(cmd);
+      setCopiedCmd(cmd);
+      setTimeout(() => setCopiedCmd(null), 1600);
+    } catch {
+      // clipboard unavailable
+    }
+  }
+
   const completionPct =
     lessons.length > 0 ? Math.round((completedLessons.length / lessons.length) * 100) : 0;
 
+  const visibleSources =
+    sourceKindFilter === 'All'
+      ? PUBLIC_SOURCE_CATALOG
+      : PUBLIC_SOURCE_CATALOG.filter((s) => s.kinds.includes(sourceKindFilter));
+
   return (
-    <div className="space-y-16">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-16">
       {/* ================= PAGE 1: HOME ================= */}
       {activePage === 'home' && (
         <>
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
-            <div className="lg:col-span-6 space-y-6">
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+            <div className="lg:col-span-6 space-y-6 flex flex-col justify-center">
               <p className="text-xs font-mono uppercase tracking-[0.18em] text-[#00E5FF]">
-                BWD-XMD SERVICES · INNOVATE · LEARN · BUILD · DEPLOY
+                BWD-XMD SERVICES · OWNER &amp; DEVELOPER: GEORGE BUSH
               </p>
-              <h1 className="text-4xl sm:text-5xl font-display font-bold tracking-tight text-white leading-[1.08]">
-                Intelligent automation, AI engineering, and digital systems built to scale.
+              <h1 className="text-4xl sm:text-5xl font-display font-bold tracking-tight text-white leading-[1.08] [text-wrap:balance]">
+                Intelligent automation, AI engineering, and verified media delivery at scale.
               </h1>
               <p className="text-base text-[#C0C0C0] leading-relaxed max-w-xl">
-                Founded by <strong className="text-white font-semibold">George Bush</strong> and{' '}
-                <strong className="text-white font-semibold">Dismas KE</strong>, BWD-XMD SERVICES
-                delivers production WhatsApp automation, server-side Gemini AI systems, full-stack
-                engineering, and hands-on AI & coding education.
+                Engineered by Owner &amp; Developer <strong className="text-white font-semibold">George Bush (BUSH)</strong>{' '}
+                with Co-Admin <strong className="text-white font-semibold">Dismas KE</strong>, BWD-XMD V4
+                unites 24/7 WhatsApp multi-device automation, a text-and-voice Away Assistant, direct
+                anti-delete recovery, and a 20-source smart download engine.
               </p>
               <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => onNavigatePortal('pair')}
-                  className="h-11 px-5 rounded-lg bg-[#00E5FF] text-[#050510] text-sm font-semibold hover:bg-[#33ECFF] transition-colors inline-flex items-center gap-2 cursor-pointer"
+                  className="h-11 px-5 rounded-lg bg-[#00E5FF] text-[#050510] text-sm font-semibold hover:bg-[#33ECFF] transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   <span>Open WhatsApp Pairing</span>
                   <ArrowRight className="w-4 h-4" />
@@ -175,24 +230,28 @@ export const PublicSiteView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onNavigatePage('services')}
-                  className="h-11 px-5 rounded-lg border border-white/15 bg-white/[0.03] text-white text-sm font-medium hover:border-[#00E5FF]/50 transition-colors cursor-pointer"
+                  className="h-11 px-5 rounded-lg border border-white/15 bg-white/[0.03] text-white text-sm font-medium hover:border-[#00E5FF]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Explore 13 Services
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigatePage('learning')}
-                  className="h-11 px-4 text-sm text-[#C0C0C0] hover:text-[#00E5FF] transition-colors cursor-pointer"
+                  className="h-11 px-4 text-sm text-[#C0C0C0] hover:text-[#00E5FF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Start AI Learning
                 </button>
               </div>
-              <div className="pt-4 border-t border-white/10 grid grid-cols-3 gap-4">
+              <div className="pt-4 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-4">
                 <div>
                   <div className="text-2xl font-display font-bold text-white tabular-nums">
                     {siteData?.pluginCount ?? 260}
                   </div>
                   <div className="text-xs text-[#C0C0C0]/75">Active Bot Commands</div>
+                </div>
+                <div>
+                  <div className="text-2xl font-display font-bold text-[#00E5FF] tabular-nums">20</div>
+                  <div className="text-xs text-[#C0C0C0]/75">Verified Media Sources</div>
                 </div>
                 <div>
                   <div className="text-2xl font-display font-bold text-white tabular-nums">
@@ -201,7 +260,7 @@ export const PublicSiteView: React.FC<Props> = ({
                   <div className="text-xs text-[#C0C0C0]/75">Digital Services</div>
                 </div>
                 <div>
-                  <div className="text-2xl font-display font-bold text-[#00E5FF] tabular-nums">
+                  <div className="text-2xl font-display font-bold text-white tabular-nums">
                     {siteData?.categoryCount ?? 16}
                   </div>
                   <div className="text-xs text-[#C0C0C0]/75">Automation Modules</div>
@@ -209,13 +268,16 @@ export const PublicSiteView: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-6">
-              <div className="rounded-2xl overflow-hidden border border-white/15 bg-[#080B20] shadow-2xl">
-                <img
-                  src={heroStudioImg}
-                  alt="BWD-XMD Services engineering studio"
-                  className="w-full h-72 sm:h-96 object-cover"
-                />
+            <div className="lg:col-span-6 flex">
+              <div className="rounded-2xl overflow-hidden border border-white/15 bg-[#080B20] flex flex-col w-full">
+                <div className="relative flex-1 min-h-[280px] bg-[#0B112E]">
+                  <img
+                    src={heroStudioImg}
+                    alt="BWD-XMD Services engineering studio"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
                 <div className="p-4 sm:p-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-[#C0C0C0]">
                   <span className="font-mono text-white">
                     {siteData?.botName || 'BWD-XMD V4'} · 24/7 Architecture
@@ -223,6 +285,87 @@ export const PublicSiteView: React.FC<Props> = ({
                   <span className="font-mono tabular-nums text-[#00E5FF]">
                     {siteData?.eatTime || 'Africa/Nairobi EAT'}
                   </span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          {/* 20-Source Smart Download Engine & Command Lab */}
+          <section className="space-y-6 border-t border-white/10 pt-12">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+              <div className="space-y-1.5 max-w-2xl">
+                <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#00E5FF]">
+                  Smart Download &amp; Assistant Architecture
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-display font-bold text-white">
+                  20 Verified Media Sources with Exact-Match Enforcement
+                </h2>
+                <p className="text-sm text-[#C0C0C0]/85 leading-relaxed">
+                  Every query checks metadata, creator identity, and binary headers before delivery into WhatsApp—refusing unrelated file substitutions and respecting DRM boundaries.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5 p-1 rounded-lg bg-[#080B20] border border-white/10">
+                {(['All', 'Audio', 'Video', 'Images', 'GIFs', 'Documents'] as const).map((kind) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    onClick={() => setSourceKindFilter(kind)}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                      sourceKindFilter === kind
+                        ? 'bg-[#00E5FF] text-[#050510]'
+                        : 'text-[#C0C0C0] hover:text-white'
+                    }`}
+                  >
+                    {kind}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+              <div className="lg:col-span-7 grid grid-cols-2 sm:grid-cols-4 gap-3">
+                {visibleSources.map((src) => (
+                  <div
+                    key={src.domain}
+                    className="rounded-lg border border-white/10 bg-[#080B20] p-3.5 space-y-1"
+                  >
+                    <p className="text-xs font-semibold text-white truncate">{src.name}</p>
+                    <p className="text-[11px] font-mono text-[#00E5FF] truncate">{src.domain}</p>
+                    <p className="text-[11px] text-[#C0C0C0]/70 truncate">{src.kinds.join(' · ')}</p>
+                  </div>
+                ))}
+              </div>
+
+              <div className="lg:col-span-5 rounded-xl border border-white/10 bg-[#080B20] p-5 space-y-3">
+                <h3 className="text-sm font-display font-semibold text-white">
+                  Essential Bot Commands (Click to Copy)
+                </h3>
+                <div className="divide-y divide-white/10">
+                  {COMMAND_EXAMPLES.map((item) => (
+                    <div key={item.cmd} className="py-2.5 flex items-start justify-between gap-3">
+                      <div className="min-w-0 space-y-0.5">
+                        <p className="text-xs font-mono text-[#00E5FF]">{item.cmd}</p>
+                        <p className="text-xs text-[#C0C0C0]/80 leading-relaxed">{item.detail}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyCommand(item.cmd)}
+                        className="px-2.5 py-1 rounded border border-white/15 bg-[#050510] text-[11px] font-mono text-white hover:border-[#00E5FF] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        {copiedCmd === item.cmd ? (
+                          <>
+                            <Check className="w-3 h-3 text-[#39FF14]" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3 h-3" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  ))}
                 </div>
               </div>
             </div>
@@ -604,7 +747,8 @@ export const PublicSiteView: React.FC<Props> = ({
                   <img
                     src={PROJECT_IMAGE_MAP[proj.imageKey] || projAutomationImg}
                     alt={proj.title}
-                    className="w-full h-48 object-cover"
+                    referrerPolicy="no-referrer"
+                    className="w-full h-48 object-cover bg-[#0B112E]"
                   />
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-2">
@@ -676,9 +820,9 @@ export const PublicSiteView: React.FC<Props> = ({
                 <ShieldCheck className="w-5 h-5 text-[#00E5FF] shrink-0 mt-0.5" />
                 <div>
                   <div className="font-semibold text-white">
-                    {siteData?.contactInfo.ownerName || 'GEORGE BUSH'} (Owner & Principal Architect)
+                    {siteData?.contactInfo.ownerName || 'GEORGE BUSH'} (Owner &amp; Developer)
                   </div>
-                  <div className="text-xs font-mono text-[#C0C0C0] mt-0.5">
+                  <div className="text-xs font-mono text-[#C0C0C0] mt-0.5 tabular-nums">
                     Phone: {siteData?.contactInfo.ownerNumber || '0768832979'}
                   </div>
                   <div className="text-xs font-mono text-[#00E5FF] mt-0.5 flex items-center gap-1.5">
