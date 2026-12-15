@@ -1,0 +1,6 @@
+{
+  "name": "PRIDE AI — WhatsApp Automation & Multi-Pairing Console",
+  "description": "Futuristic WhatsApp automation bot with 50+ multi-number pairing code management, modular 21-category command engine, Gemini AI integration, and randomized audio rotation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

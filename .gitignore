@@ -1,0 +1,52 @@
+# Dependencies & build artifacts
+node_modules/
+build/
+dist/
+coverage/
+.vite/
+.cache/
+
+# Environment & secrets (keep .env.example template tracked)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.secret
+
+# Runtime database, backups & WhatsApp Baileys session keys
+database/
+sessions/
+*.db
+*.sqlite
+*.sqlite3
+
+# Logs & temporary files
+*.log
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+logs/
+tmp/
+*.tmp
+*.bak
+
+# Runtime & bulky media assets (keep .gitkeep directories tracked)
+media/welcome/
+media/audio/*
+!media/audio/.gitkeep
+media/menus/*
+!media/menus/.gitkeep
+media/videos/*
+!media/videos/.gitkeep
+public/assets/aistudio/
+
+# Local workspace & OS metadata
+.aistudio/
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

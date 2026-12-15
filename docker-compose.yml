@@ -1,0 +1,38 @@
+services:
+  bwd-xmd:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: bwd-xmd-bot
+    restart: unless-stopped
+    ports:
+      - "${PORT:-3000}:3000"
+    env_file:
+      - .env
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - WELCOME_MEDIA_DIR=/app/media/welcome
+    volumes:
+      - ./database:/app/database
+      - ./media:/app/media
+      - ./sessions:/app/sessions
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:3000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+  # Optional Redis cache service (enable with: docker compose --profile redis up -d)
+  redis:
+    image: redis:7-alpine
+    container_name: bwd-xmd-redis
+    profiles: ["redis"]
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+
+volumes:
+  redis_data:

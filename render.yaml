@@ -1,0 +1,30 @@
+services:
+  - type: web
+    name: bwd-xmd
+    env: node
+    plan: starter
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "3000"
+      - key: BOT_NAME
+        value: BWD-XMD V4
+      - key: BOT_PREFIX
+        value: "."
+      - key: BOT_OWNER_NAME
+        value: GEORGE BUSH
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: ANTI_DELETE_ENCRYPTION_KEY
+        generateValue: true
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ADMIN_DASHBOARD_PASSCODE
+        sync: false
+      - key: APP_URL
+        sync: false
