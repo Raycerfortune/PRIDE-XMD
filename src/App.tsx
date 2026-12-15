@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { AuthPanel } from './components/AuthPanel';
 import { AdminDashboardView } from './components/AdminDashboardView';
+import { BootScannerOverlay } from './components/BootScannerOverlay';
 import { PairingPortalView } from './components/PairingPortalView';
 import { PublicSiteView, type PublicPageId } from './components/PublicSiteView';
 import type {
@@ -36,6 +37,7 @@ export default function App() {
   );
   const [publicPage, setPublicPage] = useState<PublicPageId>('home');
   const [auth, setAuth] = useState<AuthSession | null>(null);
+  const [showBootLoader, setShowBootLoader] = useState(true);
 
   const [siteData, setSiteData] = useState<PublicSitePayload | null>(null);
   const [health, setHealth] = useState<HealthStats | null>(null);
@@ -194,6 +196,9 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-[#050510] text-[#E6ECF5] flex flex-col">
+      {showBootLoader && (
+        <BootScannerOverlay durationMs={10_000} onComplete={() => setShowBootLoader(false)} />
+      )}
       {/* Strict Single-Row Top Bar */}
       <header className="border-b border-white/10 bg-[#050510]/95 backdrop-blur sticky top-0 z-40">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">

@@ -160,3 +160,54 @@ export async function fetchWithTimeout(url: string, timeoutMs = 8000, init?: Req
     clearTimeout(timer);
   }
 }
+
+export function buildEliteDmFooter(opts?: {
+  botName?: string;
+  ownerName?: string;
+  secondaryAdminName?: string;
+  slogan?: string;
+  variant?: 'full' | 'compact';
+}): string {
+  const botName = (opts?.botName || 'BWD-XMD V4').toUpperCase();
+  const ownerName = (opts?.ownerName || 'GEORGE BUSH').toUpperCase();
+  const coAdmin = (opts?.secondaryAdminName || 'DISMAS KE').toUpperCase();
+  const slogan = opts?.slogan || 'INNOVATE • LEARN • BUILD • DEPLOY.';
+
+  if (opts?.variant === 'compact') {
+    return [
+      '────────────────────────────',
+      `◈ *${botName}* · \`Systems Architecture\``,
+      `▸ *Lead Architect & Dev:* ${ownerName} (BUSH) · *Co-Admin:* ${coAdmin}`,
+      `▸ _${slogan}_`,
+    ].join('\n');
+  }
+
+  return [
+    '┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓',
+    `◈ *${botName}* · \`SYSTEMS ARCHITECTURE\``,
+    '┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛',
+    `▸ *Lead Architect & Owner:* ${ownerName} (BUSH)`,
+    `▸ *Co-Administrator      :* ${coAdmin}`,
+    `▸ *Core Engineering      :* TypeScript · Baileys MD · 20-Source Engine`,
+    `▸ *Directive             :* _${slogan}_`,
+  ].join('\n');
+}
+
+export function withEliteDmFooter(
+  text: string,
+  opts?: {
+    botName?: string;
+    ownerName?: string;
+    secondaryAdminName?: string;
+    slogan?: string;
+  },
+  variant: 'full' | 'compact' = 'compact'
+): string {
+  const clean = (text || '').trimEnd();
+  if (!clean) return clean;
+  if (/Lead Architect &|SYSTEMS ARCHITECTURE|`Systems Architecture`/i.test(clean)) {
+    return clean;
+  }
+  return `${clean}\n\n${buildEliteDmFooter({ ...opts, variant })}`;
+}
+

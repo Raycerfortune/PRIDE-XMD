@@ -1322,9 +1322,21 @@ export const AdminDashboardView: React.FC<Props> = ({
               </div>
 
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
-                {menuImages.map((img) => (
-                  <div key={img.id} className="rounded-xl border border-white/10 bg-[#080B20] overflow-hidden">
-                    <img src={img.url} alt={img.title} className="w-full aspect-video object-cover bg-[#050510]" />
+                {menuImages.map((img, idx) => (
+                  <div
+                    key={img.id}
+                    style={{ animationDelay: `${(idx % 4) * 0.45}s` }}
+                    className="group rounded-xl border border-white/10 bg-[#080B20] overflow-hidden animate-bwd-float hover:border-[#00E5FF]/50 transition-colors"
+                  >
+                    <div className="relative aspect-video overflow-hidden bg-[#050510]">
+                      <img
+                        src={img.url}
+                        alt={img.title}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover animate-bwd-kenburns group-hover:scale-105 transition-transform duration-300"
+                        style={{ animationDelay: `${(idx % 6) * -2}s` }}
+                      />
+                    </div>
                     <div className="p-3 flex items-center justify-between gap-2 text-xs">
                       <div className="min-w-0">
                         <p className="text-white truncate">{img.title}</p>

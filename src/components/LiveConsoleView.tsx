@@ -232,12 +232,16 @@ export const LiveConsoleView: React.FC<Props> = ({ authToken, initialCommand }) 
               )}
 
               {item.imageUrl && (
-                <div className="rounded-lg overflow-hidden border border-white/10 max-w-lg bg-[#050510]">
+                <div className="relative rounded-lg overflow-hidden border border-white/10 max-w-lg bg-[#050510]">
                   <img
                     src={item.imageUrl}
                     alt="BWD-XMD V4 command attachment"
                     referrerPolicy="no-referrer"
-                    className="w-full max-h-72 object-cover"
+                    className="w-full max-h-72 object-cover animate-bwd-kenburns"
+                  />
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 h-14 bg-gradient-to-b from-transparent via-[#00E5FF]/15 to-transparent animate-bwd-scan"
                   />
                 </div>
               )}

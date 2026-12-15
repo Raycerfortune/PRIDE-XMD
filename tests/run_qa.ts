@@ -17,7 +17,12 @@ import {
   computeMatchConfidence,
   verifyMagicBytes,
 } from '../bot/lib/smartDownloadEngine.js';
-import { formatEatDateTime, isSamePhoneNumber } from '../bot/lib/utilities.js';
+import {
+  buildEliteDmFooter,
+  formatEatDateTime,
+  isSamePhoneNumber,
+  withEliteDmFooter,
+} from '../bot/lib/utilities.js';
 import { welcomeAudioEngine } from '../bot/lib/welcomeAudioEngine.js';
 import { welcomeService } from '../bot/lib/welcomeService.js';
 import { hashPasscode, issueDashboardToken } from '../bot/security/dashboardAuth.js';
@@ -357,10 +362,14 @@ async function main(): Promise<void> {
       assert.equal(healthData.audioTrackCount, 8, 'Expected strictly 8 audio tracks in /api/health');
       assert.equal(healthData.menuImageCount, 16, 'Expected 16 attached menu banners in /api/health');
 
-      const site = (await sRes.json()) as { cms: { services: unknown[]; lessons: unknown[]; projects: unknown[]; updates: unknown[] } };
+      const site = (await sRes.json()) as {
+        menuImages?: unknown[];
+        cms: { services: unknown[]; lessons: unknown[]; projects: unknown[]; updates: unknown[] };
+      };
       assert.equal(site.cms.services.length, 13, 'Expected 13 CMS services');
       assert.ok(site.cms.lessons.length >= 4, 'Expected AI learning lessons');
       assert.ok(site.cms.projects.length >= 3, 'Expected showcased projects');
+      assert.equal(site.menuImages?.length, 16, 'Expected 16 attached display photos in /api/public/site');
 
       const cmds = (await cRes.json()) as { total: number };
       assert.equal(cmds.total, 260, 'Expected 260 total commands via HTTP');
@@ -814,6 +823,24 @@ async function main(): Promise<void> {
       assert.equal(typeof intJson.tenorConfigured, 'boolean');
       assert.equal(typeof intJson.jamendoConfigured, 'boolean');
       assert.equal(typeof intJson.githubTokenConfigured, 'boolean');
+    });
+
+    await runTest('14. Elite DM Footer Signature & Idempotent Deduplication', () => {
+      const fullFooter = buildEliteDmFooter({
+        botName: 'BWD-XMD V4',
+        ownerName: 'GEORGE BUSH',
+        secondaryAdminName: 'DISMAS KE',
+        variant: 'full',
+      });
+      assert.match(fullFooter, /SYSTEMS ARCHITECTURE/);
+      assert.match(fullFooter, /Lead Architect & Owner:/);
+      assert.match(fullFooter, /GEORGE BUSH \(BUSH\)/);
+      assert.match(fullFooter, /DISMAS KE/);
+
+      const once = withEliteDmFooter('Hello from BWD-XMD DM reply', { ownerName: 'GEORGE BUSH' }, 'compact');
+      assert.match(once, /Lead Architect & Dev:/);
+      const twice = withEliteDmFooter(once, { ownerName: 'GEORGE BUSH' }, 'compact');
+      assert.equal(once, twice, 'withEliteDmFooter must not duplicate an existing architectural footer');
     });
   } finally {
     if (typeof server.closeAllConnections === 'function') {

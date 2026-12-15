@@ -87,14 +87,21 @@ export const generalAndOthersCommands: BotCommand[] = [
       const track = audioManager.pickNextTrack('menu_mix');
       const video = audioManager.pickNextVideo();
 
-      const mediaFooter = [
+      const mediaLines = [
         track ? `🎵 *Audio:* ${track.title} [${(track.region || track.category).toUpperCase()}]` : '',
         video ? `🎬 *Visual Reel:* ${video.title}` : '',
-      ]
-        .filter(Boolean)
-        .join('\n');
+      ].filter(Boolean);
 
-      const finalText = mediaFooter ? `${built.text}\n\n${mediaFooter}` : built.text;
+      const footerMarker = '┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓';
+      let finalText = built.text;
+      if (mediaLines.length > 0) {
+        const mediaBlock = mediaLines.join('\n');
+        if (built.text.includes(footerMarker)) {
+          finalText = built.text.replace(footerMarker, `${mediaBlock}\n\n${footerMarker}`);
+        } else {
+          finalText = `${built.text}\n\n${mediaBlock}`;
+        }
+      }
 
       return {
         text: finalText,

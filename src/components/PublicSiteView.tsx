@@ -1,5 +1,6 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   BookOpen,
   Check,
@@ -7,14 +8,19 @@ import {
   Code2,
   Copy,
   Cpu,
+  Image as ImageIcon,
   Layers,
   Mail,
+  Maximize2,
+  Pause,
   Phone,
+  Play,
   Send,
   ShieldCheck,
   Terminal,
+  X,
 } from 'lucide-react';
-import type { CmsLessonItem, PublicSitePayload } from '../types';
+import type { CmsLessonItem, MenuImageAsset, PublicSitePayload } from '../types';
 import heroStudioImg from '../assets/images/bwd_services_hero_1797176914571.jpg';
 import projAutomationImg from '../assets/images/bwd_project_automation_1797176914754.jpg';
 import projAiLearningImg from '../assets/images/bwd_project_ailearning_1797176916367.jpg';
@@ -51,12 +57,23 @@ const PUBLIC_SOURCE_CATALOG: Array<{
 
 const COMMAND_EXAMPLES = [
   { cmd: '.menu', detail: 'Opens the 16-category interactive menu with rotating banner and track.' },
-  { cmd: '.away', detail: 'Activates your personal text & voice assistant until you send .back.' },
+  { cmd: '.away', detail: 'Activates your personal text and voice assistant until you send .back.' },
   { cmd: '.back', detail: 'Stops the away assistant immediately upon your return.' },
   { cmd: '.play Burna Boy', detail: 'Matches and delivers verified audio across configured sources.' },
   { cmd: '.archive NASA Apollo 11', detail: 'Retrieves exact public-domain video or audio directly in chat.' },
   { cmd: '.antidelete chat on', detail: 'Restores deleted text and media directly inside the active DM or group.' },
 ];
+
+const FALLBACK_MENU_SLIDES: MenuImageAsset[] = Array.from({ length: 16 }, (_, idx) => {
+  const num = String(idx + 1).padStart(2, '0');
+  return {
+    id: `img_bwd_xmd_v4_${num}.png`,
+    title: `BWD XMD V4 ${num}`,
+    filename: `bwd_xmd_v4_${num}.png`,
+    url: `/media/menus/bwd_xmd_v4_${num}.png`,
+    source: 'builtin',
+  };
+});
 
 interface Props {
   activePage: PublicPageId;
@@ -84,6 +101,33 @@ export const PublicSiteView: React.FC<Props> = ({
   const lessons = cms?.lessons || [];
   const projects = cms?.projects || [];
   const updates = cms?.updates || [];
+
+  // Combine studio hero & all attached BWD-XMD V4 display banners into a unified animated reel
+  const gallerySlides = useMemo<Array<{ id: string; title: string; url: string; subtitle: string }>>(() => {
+    const attached = (siteData?.menuImages?.length ? siteData.menuImages : FALLBACK_MENU_SLIDES).map((img, i) => ({
+      id: img.id,
+      title: img.title,
+      url: img.url,
+      subtitle: `Attached Banner ${String(i + 1).padStart(2, '0')}`,
+    }));
+    return [
+      {
+        id: 'studio_hero',
+        title: 'BWD-XMD Engineering Studio',
+        url: heroStudioImg,
+        subtitle: 'Core Automation Lab',
+      },
+      ...attached,
+    ];
+  }, [siteData?.menuImages]);
+
+  const attachedDisplayPhotos = useMemo(() => gallerySlides.slice(1), [gallerySlides]);
+
+  const [stageIndex, setStageIndex] = useState(0);
+  const [stagePlaying, setStagePlaying] = useState(true);
+  const [galleryMode, setGalleryMode] = useState<'strip' | 'grid'>('strip');
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [brokenUrls, setBrokenUrls] = useState<Record<string, boolean>>({});
 
   // AI Learning interactive state + local progress persistence
   const [selectedLessonId, setSelectedLessonId] = useState<string>('');
@@ -117,8 +161,21 @@ export const PublicSiteView: React.FC<Props> = ({
     }
   }, [lessons, selectedLessonId]);
 
+  // Smooth auto-cycling across all attached display photos on the Home Stage
+  useEffect(() => {
+    if (activePage !== 'home' || !stagePlaying || gallerySlides.length <= 1) return;
+    const timer = window.setInterval(() => {
+      setStageIndex((prev) => (prev + 1) % gallerySlides.length);
+    }, 3800);
+    return () => window.clearInterval(timer);
+  }, [activePage, gallerySlides.length, stagePlaying]);
+
   const activeLesson: CmsLessonItem | undefined =
     lessons.find((l) => l.id === selectedLessonId) || lessons[0];
+
+  function markImageBroken(url: string) {
+    setBrokenUrls((prev) => (prev[url] ? prev : { ...prev, [url]: true }));
+  }
 
   function toggleLessonDone(id: string) {
     setCompletedLessons((prev) => {
@@ -199,98 +256,351 @@ export const PublicSiteView: React.FC<Props> = ({
       ? PUBLIC_SOURCE_CATALOG
       : PUBLIC_SOURCE_CATALOG.filter((s) => s.kinds.includes(sourceKindFilter));
 
+  const currentStageSlide = gallerySlides[stageIndex % gallerySlides.length] || gallerySlides[0];
+  const activeLightboxSlide =
+    lightboxIndex !== null ? gallerySlides[lightboxIndex % gallerySlides.length] : null;
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 space-y-16">
       {/* ================= PAGE 1: HOME ================= */}
       {activePage === 'home' && (
         <>
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
-            <div className="lg:col-span-6 space-y-6 flex flex-col justify-center">
-              <p className="text-xs font-mono uppercase tracking-[0.18em] text-[#00E5FF]">
-                BWD-XMD SERVICES · OWNER &amp; DEVELOPER: GEORGE BUSH
-              </p>
-              <h1 className="text-4xl sm:text-5xl font-display font-bold tracking-tight text-white leading-[1.08] [text-wrap:balance]">
-                Intelligent automation, AI engineering, and verified media delivery at scale.
-              </h1>
-              <p className="text-base text-[#C0C0C0] leading-relaxed max-w-xl">
-                Engineered by Owner &amp; Developer <strong className="text-white font-semibold">George Bush (BUSH)</strong>{' '}
-                with Co-Admin <strong className="text-white font-semibold">Dismas KE</strong>, BWD-XMD V4
-                unites 24/7 WhatsApp multi-device automation, a text-and-voice Away Assistant, direct
-                anti-delete recovery, and a 20-source smart download engine.
-              </p>
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <button
-                  type="button"
-                  onClick={() => onNavigatePortal('pair')}
-                  className="h-11 px-5 rounded-lg bg-[#00E5FF] text-[#050510] text-sm font-semibold hover:bg-[#33ECFF] transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  <span>Open WhatsApp Pairing</span>
-                  <ArrowRight className="w-4 h-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigatePage('services')}
-                  className="h-11 px-5 rounded-lg border border-white/15 bg-white/[0.03] text-white text-sm font-medium hover:border-[#00E5FF]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Explore 13 Services
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigatePage('learning')}
-                  className="h-11 px-4 text-sm text-[#C0C0C0] hover:text-[#00E5FF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-                >
-                  Start AI Learning
-                </button>
+          {/* Architectural Split Hero + Live Animated Photo Stage */}
+          <section className="space-y-8">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+              <div className="lg:col-span-5 flex flex-col justify-between gap-6 py-1">
+                <div className="space-y-5">
+                  <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#00E5FF]">
+                    BWD-XMD Services · Architected by George Bush (BUSH)
+                  </p>
+                  <h1 className="text-4xl sm:text-5xl font-display font-bold tracking-tight text-white leading-[1.06] [text-wrap:balance]">
+                    Automated WhatsApp intelligence, exact media delivery, and AI systems.
+                  </h1>
+                  <p className="text-base text-[#C0C0C0] leading-relaxed">
+                    Built by Lead Architect <strong className="text-white font-semibold">George Bush (BUSH)</strong>{' '}
+                    with Co-Admin <strong className="text-white font-semibold">Dismas KE</strong>. Run a 24/7
+                    text-and-voice Away Assistant, recover deleted DM media directly in-chat, and source
+                    verified files from 20 media platforms.
+                  </p>
+                </div>
+
+                <div className="space-y-5">
+                  <div className="flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={() => onNavigatePortal('pair')}
+                      className="h-11 px-5 rounded-lg bg-[#00E5FF] text-[#050510] text-sm font-semibold hover:bg-[#33ECFF] transition-colors inline-flex items-center gap-2 whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Open WhatsApp Pairing</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigatePage('services')}
+                      className="h-11 px-5 rounded-lg border border-white/15 bg-[#080B20] text-white text-sm font-medium hover:border-[#00E5FF]/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      Explore {services.length || 13} Services
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigatePage('learning')}
+                      className="h-11 px-3 text-sm text-[#C0C0C0] hover:text-[#00E5FF] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      AI Learning
+                    </button>
+                  </div>
+
+                  {/* Quick Thumbnail Selector Strip (cycles with hero stage) */}
+                  <div className="pt-4 border-t border-white/10 space-y-2">
+                    <div className="flex items-center justify-between text-xs text-[#C0C0C0]/80">
+                      <span>Interactive Visual Deck</span>
+                      <span className="font-mono tabular-nums text-[#00E5FF]">
+                        {String((stageIndex % gallerySlides.length) + 1).padStart(2, '0')} / {String(gallerySlides.length).padStart(2, '0')}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-6 gap-2">
+                      {gallerySlides.slice(0, 6).map((slide, idx) => {
+                        const active = stageIndex === idx;
+                        return (
+                          <button
+                            key={slide.id}
+                            type="button"
+                            onClick={() => {
+                              setStageIndex(idx);
+                              setStagePlaying(false);
+                            }}
+                            className={`rounded-lg overflow-hidden border aspect-[16/10] bg-[#080B20] transition-transform duration-200 hover:-translate-y-0.5 cursor-pointer ${
+                              active ? 'border-[#00E5FF]' : 'border-white/15 opacity-70 hover:opacity-100'
+                            }`}
+                            aria-label={`Focus ${slide.title}`}
+                          >
+                            {brokenUrls[slide.url] ? (
+                              <div className="w-full h-full flex items-center justify-center bg-[#0B112E]">
+                                <ImageIcon className="w-3.5 h-3.5 text-[#00E5FF]" />
+                              </div>
+                            ) : (
+                              <img
+                                src={slide.url}
+                                alt={slide.title}
+                                referrerPolicy="no-referrer"
+                                onError={() => markImageBroken(slide.url)}
+                                className="w-full h-full object-cover"
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </div>
               </div>
-              <div className="pt-4 border-t border-white/10 grid grid-cols-2 sm:grid-cols-4 gap-4">
-                <div>
-                  <div className="text-2xl font-display font-bold text-white tabular-nums">
-                    {siteData?.pluginCount ?? 260}
+
+              {/* Right Column: Live Animated Display Photo Stage */}
+              <div className="lg:col-span-7 flex">
+                <div className="rounded-2xl overflow-hidden border border-white/15 bg-[#080B20] flex flex-col w-full">
+                  <div className="relative flex-1 min-h-[340px] sm:min-h-[420px] bg-[#0B112E] overflow-hidden">
+                    {brokenUrls[currentStageSlide.url] ? (
+                      <div className="w-full h-full flex flex-col items-center justify-center gap-3 bg-gradient-to-br from-[#080B20] to-[#0F1B3D] p-8 text-center">
+                        <ImageIcon className="w-10 h-10 text-[#00E5FF]" />
+                        <p className="text-sm font-display font-semibold text-white">
+                          {currentStageSlide.title}
+                        </p>
+                      </div>
+                    ) : (
+                      <img
+                        key={currentStageSlide.url}
+                        src={currentStageSlide.url}
+                        alt={currentStageSlide.title}
+                        referrerPolicy="no-referrer"
+                        onError={() => markImageBroken(currentStageSlide.url)}
+                        className="w-full h-full object-cover animate-bwd-kenburns"
+                      />
+                    )}
+                    {/* Subtle animated optical scan pass + contrast scrim */}
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-x-0 h-20 bg-gradient-to-b from-transparent via-[#00E5FF]/15 to-transparent animate-bwd-scan"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050510]/90 via-[#050510]/25 to-transparent"
+                    />
+
+                    {/* Measured High-Contrast Overlay Readout */}
+                    <div className="absolute inset-x-0 bottom-0 p-5 sm:p-6 flex flex-wrap items-end justify-between gap-4">
+                      <div className="space-y-1">
+                        <p className="text-xs font-mono text-[#00E5FF]">{currentStageSlide.subtitle}</p>
+                        <h2 className="text-lg sm:text-xl font-display font-semibold text-white">
+                          {currentStageSlide.title}
+                        </h2>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setStageIndex((prev) => (prev - 1 + gallerySlides.length) % gallerySlides.length)
+                          }
+                          className="h-9 w-9 rounded-lg border border-white/20 bg-[#050510]/80 text-white hover:border-[#00E5FF] inline-flex items-center justify-center cursor-pointer"
+                          aria-label="Previous photo"
+                        >
+                          <ArrowLeft className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStagePlaying((p) => !p)}
+                          className="h-9 px-3 rounded-lg border border-white/20 bg-[#050510]/80 text-xs font-medium text-white hover:border-[#00E5FF] inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer"
+                        >
+                          {stagePlaying ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5" />}
+                          <span>{stagePlaying ? 'Pause' : 'Play'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setStageIndex((prev) => (prev + 1) % gallerySlides.length)}
+                          className="h-9 w-9 rounded-lg border border-white/20 bg-[#050510]/80 text-white hover:border-[#00E5FF] inline-flex items-center justify-center cursor-pointer"
+                          aria-label="Next photo"
+                        >
+                          <ArrowRight className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLightboxIndex(stageIndex)}
+                          className="h-9 w-9 rounded-lg border border-white/20 bg-[#050510]/80 text-white hover:border-[#00E5FF] inline-flex items-center justify-center cursor-pointer"
+                          aria-label="Expand photo"
+                        >
+                          <Maximize2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                    </div>
                   </div>
-                  <div className="text-xs text-[#C0C0C0]/75">Active Bot Commands</div>
-                </div>
-                <div>
-                  <div className="text-2xl font-display font-bold text-[#00E5FF] tabular-nums">20</div>
-                  <div className="text-xs text-[#C0C0C0]/75">Verified Media Sources</div>
-                </div>
-                <div>
-                  <div className="text-2xl font-display font-bold text-white tabular-nums">
-                    {services.length || 13}
+
+                  <div className="px-5 py-3.5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-[#C0C0C0]">
+                    <span className="font-mono text-white">
+                      {siteData?.botName || 'BWD-XMD V4'} · Co-Admin: Dismas KE
+                    </span>
+                    <span className="font-mono tabular-nums text-[#00E5FF]">
+                      {siteData?.eatTime || 'Africa/Nairobi (EAT)'}
+                    </span>
                   </div>
-                  <div className="text-xs text-[#C0C0C0]/75">Digital Services</div>
-                </div>
-                <div>
-                  <div className="text-2xl font-display font-bold text-white tabular-nums">
-                    {siteData?.categoryCount ?? 16}
-                  </div>
-                  <div className="text-xs text-[#C0C0C0]/75">Automation Modules</div>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-6 flex">
-              <div className="rounded-2xl overflow-hidden border border-white/15 bg-[#080B20] flex flex-col w-full">
-                <div className="relative flex-1 min-h-[280px] bg-[#0B112E]">
-                  <img
-                    src={heroStudioImg}
-                    alt="BWD-XMD Services engineering studio"
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover"
-                  />
+            {/* Full-Width 4-Column Quantitative Proof Row below Hero Split */}
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 border-y border-white/10 py-6">
+              <div>
+                <div className="text-2xl sm:text-3xl font-display font-bold text-white tabular-nums">
+                  {siteData?.pluginCount ?? 260}
                 </div>
-                <div className="p-4 sm:p-5 border-t border-white/10 flex flex-wrap items-center justify-between gap-3 text-xs text-[#C0C0C0]">
-                  <span className="font-mono text-white">
-                    {siteData?.botName || 'BWD-XMD V4'} · 24/7 Architecture
-                  </span>
-                  <span className="font-mono tabular-nums text-[#00E5FF]">
-                    {siteData?.eatTime || 'Africa/Nairobi EAT'}
-                  </span>
+                <div className="text-xs text-[#C0C0C0]/80 mt-0.5">Active Automation Commands</div>
+              </div>
+              <div>
+                <div className="text-2xl sm:text-3xl font-display font-bold text-[#00E5FF] tabular-nums">20</div>
+                <div className="text-xs text-[#C0C0C0]/80 mt-0.5">Verified Download Adapters</div>
+              </div>
+              <div>
+                <div className="text-2xl sm:text-3xl font-display font-bold text-white tabular-nums">
+                  {attachedDisplayPhotos.length}
                 </div>
+                <div className="text-xs text-[#C0C0C0]/80 mt-0.5">Animated Display Visuals</div>
+              </div>
+              <div>
+                <div className="text-2xl sm:text-3xl font-display font-bold text-white tabular-nums">
+                  {services.length || 13}
+                </div>
+                <div className="text-xs text-[#C0C0C0]/80 mt-0.5">Engineering &amp; AI Services</div>
               </div>
             </div>
           </section>
 
-          {/* 20-Source Smart Download Engine & Command Lab */}
+          {/* Animated Showcase of ALL Attached Display Photos */}
+          <section className="space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+              <div className="space-y-1.5 max-w-2xl">
+                <p className="text-xs font-mono uppercase tracking-[0.16em] text-[#00E5FF]">
+                  Attached Visual Gallery
+                </p>
+                <h2 className="text-2xl sm:text-3xl font-display font-bold text-white">
+                  All {attachedDisplayPhotos.length} Attached Display Photos in Motion
+                </h2>
+                <p className="text-sm text-[#C0C0C0]/85">
+                  Every BWD-XMD V4 banner rotates seamlessly across <span className="font-mono text-[#00E5FF]">.menu</span>{' '}
+                  sessions. Click any animated visual to preview it full-size or focus it on the main stage.
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#080B20] border border-white/10 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => setGalleryMode('strip')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                    galleryMode === 'strip' ? 'bg-[#00E5FF] text-[#050510]' : 'text-[#C0C0C0] hover:text-white'
+                  }`}
+                >
+                  Motion Strip
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGalleryMode('grid')}
+                  className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 cursor-pointer ${
+                    galleryMode === 'grid' ? 'bg-[#00E5FF] text-[#050510]' : 'text-[#C0C0C0] hover:text-white'
+                  }`}
+                >
+                  All {attachedDisplayPhotos.length} Grid
+                </button>
+              </div>
+            </div>
+
+            {galleryMode === 'strip' ? (
+              <div className="group overflow-hidden rounded-2xl border border-white/10 bg-[#080B20] py-5">
+                <div className="animate-bwd-marquee gap-4 px-4">
+                  {[...attachedDisplayPhotos, ...attachedDisplayPhotos].map((photo, dupIdx) => {
+                    const realIdx = (dupIdx % attachedDisplayPhotos.length) + 1;
+                    return (
+                      <button
+                        key={`${photo.id}_${dupIdx}`}
+                        type="button"
+                        onClick={() => {
+                          setStageIndex(realIdx);
+                          setLightboxIndex(realIdx);
+                        }}
+                        className="w-64 sm:w-72 shrink-0 rounded-xl border border-white/15 bg-[#050510] overflow-hidden text-left hover:border-[#00E5FF]/60 transition-transform duration-200 hover:-translate-y-1 cursor-pointer"
+                      >
+                        <div className="relative aspect-[16/10] bg-[#0B112E] overflow-hidden">
+                          {brokenUrls[photo.url] ? (
+                            <div className="w-full h-full flex items-center justify-center">
+                              <ImageIcon className="w-6 h-6 text-[#00E5FF]" />
+                            </div>
+                          ) : (
+                            <img
+                              src={photo.url}
+                              alt={photo.title}
+                              referrerPolicy="no-referrer"
+                              onError={() => markImageBroken(photo.url)}
+                              className="w-full h-full object-cover animate-bwd-kenburns"
+                              style={{ animationDelay: `${(realIdx % 5) * -2.2}s` }}
+                            />
+                          )}
+                          <div
+                            aria-hidden="true"
+                            className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#050510]/80 via-transparent to-transparent"
+                          />
+                        </div>
+                        <div className="px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+                          <span className="font-medium text-white truncate">{photo.title}</span>
+                          <span className="font-mono text-[11px] text-[#00E5FF] tabular-nums shrink-0">
+                            {String(realIdx).padStart(2, '0')}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+                {attachedDisplayPhotos.map((photo, idx) => {
+                  const stageSlot = idx + 1;
+                  return (
+                    <button
+                      key={photo.id}
+                      type="button"
+                      onClick={() => {
+                        setStageIndex(stageSlot);
+                        setLightboxIndex(stageSlot);
+                      }}
+                      style={{ animationDelay: `${(idx % 4) * 0.45}s` }}
+                      className="group rounded-xl border border-white/10 bg-[#080B20] overflow-hidden text-left hover:border-[#00E5FF]/60 transition-colors animate-bwd-float cursor-pointer"
+                    >
+                      <div className="relative aspect-[16/10] bg-[#0B112E] overflow-hidden">
+                        {brokenUrls[photo.url] ? (
+                          <div className="w-full h-full flex items-center justify-center">
+                            <ImageIcon className="w-6 h-6 text-[#00E5FF]" />
+                          </div>
+                        ) : (
+                          <img
+                            src={photo.url}
+                            alt={photo.title}
+                            referrerPolicy="no-referrer"
+                            onError={() => markImageBroken(photo.url)}
+                            className="w-full h-full object-cover animate-bwd-kenburns group-hover:scale-105 transition-transform duration-300"
+                            style={{ animationDelay: `${(idx % 6) * -1.8}s` }}
+                          />
+                        )}
+                      </div>
+                      <div className="p-3 flex items-center justify-between gap-2 text-xs">
+                        <span className="font-medium text-white truncate">{photo.title}</span>
+                        <span className="font-mono text-[11px] text-[#00E5FF] tabular-nums shrink-0">
+                          {String(idx + 1).padStart(2, '0')}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* 20-Source Smart Download Engine & Essential Command Lab */}
           <section className="space-y-6 border-t border-white/10 pt-12">
             <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
               <div className="space-y-1.5 max-w-2xl">
@@ -298,10 +608,11 @@ export const PublicSiteView: React.FC<Props> = ({
                   Smart Download &amp; Assistant Architecture
                 </p>
                 <h2 className="text-2xl sm:text-3xl font-display font-bold text-white">
-                  20 Verified Media Sources with Exact-Match Enforcement
+                  20 Verified Media Sources with Exact-Match Verification
                 </h2>
                 <p className="text-sm text-[#C0C0C0]/85 leading-relaxed">
-                  Every query checks metadata, creator identity, and binary headers before delivery into WhatsApp—refusing unrelated file substitutions and respecting DRM boundaries.
+                  Every query checks title, creator identity, and binary headers before delivery into WhatsApp,
+                  refusing silent file substitutions and respecting DRM boundaries.
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5 p-1 rounded-lg bg-[#080B20] border border-white/10">
@@ -371,7 +682,7 @@ export const PublicSiteView: React.FC<Props> = ({
             </div>
           </section>
 
-          {/* Featured Services Preview */}
+          {/* Asymmetric Bento Core Capabilities */}
           <section className="space-y-6 border-t border-white/10 pt-12">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
@@ -391,22 +702,27 @@ export const PublicSiteView: React.FC<Props> = ({
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {services.slice(0, 6).map((srv) => (
-                <article
-                  key={srv.id}
-                  className="rounded-xl border border-white/10 bg-[#080B20] p-5 flex flex-col justify-between gap-4 hover:border-[#00E5FF]/40 transition-colors"
-                >
-                  <div className="space-y-2">
-                    <div className="text-xs font-mono text-[#00E5FF]">{srv.category}</div>
-                    <h3 className="text-lg font-display font-semibold text-white">{srv.title}</h3>
-                    <p className="text-sm text-[#C0C0C0]/85 leading-relaxed">{srv.summary}</p>
-                  </div>
-                  <div className="pt-3 border-t border-white/10 text-xs text-[#C0C0C0]/70 font-mono">
-                    {srv.deliverables.join(' · ')}
-                  </div>
-                </article>
-              ))}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5">
+              {services.slice(0, 6).map((srv, idx) => {
+                const colSpan = idx === 0 || idx === 3 ? 'md:col-span-7' : 'md:col-span-5';
+                return (
+                  <article
+                    key={srv.id}
+                    className={`${colSpan} rounded-xl border border-white/10 bg-[#080B20] p-6 flex flex-col justify-between gap-4 hover:border-[#00E5FF]/40 transition-colors`}
+                  >
+                    <div className="space-y-2">
+                      <div className="text-xs font-mono text-[#00E5FF] tabular-nums">
+                        {String(idx + 1).padStart(2, '0')} · {srv.category}
+                      </div>
+                      <h3 className="text-lg font-display font-semibold text-white">{srv.title}</h3>
+                      <p className="text-sm text-[#C0C0C0]/85 leading-relaxed">{srv.summary}</p>
+                    </div>
+                    <div className="pt-3 border-t border-white/10 text-xs text-[#C0C0C0]/70 font-mono">
+                      {srv.deliverables.join(' · ')}
+                    </div>
+                  </article>
+                );
+              })}
             </div>
           </section>
 
@@ -436,7 +752,7 @@ export const PublicSiteView: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="lg:col-span-5 rounded-xl border border-[#00E5FF]/30 bg-gradient-to-br from-[#080B20] to-[#0B112E] p-6 flex flex-col justify-between gap-6">
+            <div className="lg:col-span-5 rounded-xl border border-[#00E5FF]/30 bg-[#080B20] p-6 flex flex-col justify-between gap-6">
               <div className="space-y-3">
                 <Terminal className="w-6 h-6 text-[#00E5FF]" />
                 <h2 className="text-xl font-display font-bold text-white">
@@ -451,14 +767,14 @@ export const PublicSiteView: React.FC<Props> = ({
                 <button
                   type="button"
                   onClick={() => onNavigatePortal('pair')}
-                  className="flex-1 h-10 px-4 rounded-lg bg-[#00E5FF] text-[#050510] text-xs font-semibold hover:bg-[#33ECFF] cursor-pointer"
+                  className="flex-1 h-10 px-4 rounded-lg bg-[#00E5FF] text-[#050510] text-xs font-semibold hover:bg-[#33ECFF] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Pair WhatsApp Device
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigatePortal('admin')}
-                  className="flex-1 h-10 px-4 rounded-lg border border-white/20 text-white text-xs font-semibold hover:border-[#A020F0] cursor-pointer"
+                  className="flex-1 h-10 px-4 rounded-lg border border-white/20 text-white text-xs font-semibold hover:border-[#A020F0] whitespace-nowrap shrink-0 cursor-pointer"
                 >
                   Admin Console
                 </button>
@@ -476,7 +792,7 @@ export const PublicSiteView: React.FC<Props> = ({
               BWD-XMD SERVICES CATALOG
             </p>
             <h1 className="text-3xl sm:text-4xl font-display font-bold text-white">
-              Complete Digital, Automation & AI Engineering Services
+              Complete Digital, Automation &amp; AI Engineering Services
             </h1>
             <p className="text-sm sm:text-base text-[#C0C0C0] leading-relaxed">
               Every engagement is engineered with TypeScript rigor, verified security controls, and
@@ -534,7 +850,7 @@ export const PublicSiteView: React.FC<Props> = ({
                 AI LEARNING HUB
               </p>
               <h1 className="text-3xl sm:text-4xl font-display font-bold text-white">
-                Beginner-Friendly AI, Prompts & Bot Engineering
+                Beginner-Friendly AI, Prompts &amp; Bot Engineering
               </h1>
               <p className="text-sm text-[#C0C0C0]">
                 Interactive practical lessons managed through the BWD-XMD CMS. Complete self-check
@@ -557,7 +873,6 @@ export const PublicSiteView: React.FC<Props> = ({
             </div>
           </div>
 
-          {/* Track Filter */}
           <div className="flex flex-wrap gap-2">
             {['ALL', 'AI Fundamentals', 'Prompt & Automation', 'Programming & APIs', 'Bots & Deployment'].map(
               (tr) => (
@@ -565,7 +880,7 @@ export const PublicSiteView: React.FC<Props> = ({
                   key={tr}
                   type="button"
                   onClick={() => setTrackFilter(tr)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                     trackFilter === tr
                       ? 'bg-[#00E5FF]/15 border-[#00E5FF] text-[#00E5FF]'
                       : 'border-white/10 bg-[#080B20] text-[#C0C0C0] hover:text-white'
@@ -577,7 +892,6 @@ export const PublicSiteView: React.FC<Props> = ({
             )}
           </div>
 
-          {/* Two-Zone Interactive Sandbox Layout */}
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             <div className="lg:col-span-4 space-y-2.5">
               {lessons
@@ -715,7 +1029,7 @@ export const PublicSiteView: React.FC<Props> = ({
                 ENGINEERING PORTFOLIO
               </p>
               <h1 className="text-3xl sm:text-4xl font-display font-bold text-white">
-                Platform & Automation Projects
+                Platform &amp; Automation Projects
               </h1>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -724,7 +1038,7 @@ export const PublicSiteView: React.FC<Props> = ({
                   key={status}
                   type="button"
                   onClick={() => setProjectFilter(status)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border cursor-pointer ${
+                  className={`px-3 py-1.5 rounded-lg text-xs font-medium border whitespace-nowrap shrink-0 cursor-pointer ${
                     projectFilter === status
                       ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
                       : 'border-white/10 bg-[#080B20] text-[#C0C0C0] hover:text-white'
@@ -739,17 +1053,24 @@ export const PublicSiteView: React.FC<Props> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {projects
               .filter((p) => projectFilter === 'ALL' || p.status === projectFilter)
-              .map((proj) => (
+              .map((proj, idx) => (
                 <article
                   key={proj.id}
-                  className="rounded-xl border border-white/10 bg-[#080B20] overflow-hidden flex flex-col"
+                  className="group rounded-xl border border-white/10 bg-[#080B20] overflow-hidden flex flex-col hover:border-[#00E5FF]/40 transition-colors"
                 >
-                  <img
-                    src={PROJECT_IMAGE_MAP[proj.imageKey] || projAutomationImg}
-                    alt={proj.title}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-48 object-cover bg-[#0B112E]"
-                  />
+                  <div className="relative h-48 overflow-hidden bg-[#0B112E]">
+                    <img
+                      src={PROJECT_IMAGE_MAP[proj.imageKey] || projAutomationImg}
+                      alt={proj.title}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover animate-bwd-kenburns group-hover:scale-105 transition-transform duration-500"
+                      style={{ animationDelay: `${idx * -3}s` }}
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#080B20]/80 via-transparent to-transparent"
+                    />
+                  </div>
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-2">
                       <div className="text-xs font-mono text-[#00E5FF] tabular-nums">
@@ -773,10 +1094,10 @@ export const PublicSiteView: React.FC<Props> = ({
         <section className="space-y-8 max-w-4xl">
           <div className="space-y-2">
             <p className="text-xs font-mono uppercase tracking-[0.18em] text-[#00E5FF]">
-              RELEASE NOTES & ANNOUNCEMENTS
+              RELEASE NOTES &amp; ANNOUNCEMENTS
             </p>
             <h1 className="text-3xl sm:text-4xl font-display font-bold text-white">
-              BWD-XMD Updates & Changelog Feed
+              BWD-XMD Updates &amp; Changelog Feed
             </h1>
           </div>
 
@@ -942,6 +1263,65 @@ export const PublicSiteView: React.FC<Props> = ({
             </form>
           </div>
         </section>
+      )}
+
+      {/* User-Invoked Lightbox for Full-Size Animated Display Photo Inspection */}
+      {activeLightboxSlide && lightboxIndex !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeLightboxSlide.title}
+          className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 sm:p-8"
+          onClick={() => setLightboxIndex(null)}
+        >
+          <div
+            className="w-full max-w-4xl rounded-2xl border border-white/20 bg-[#080B20] overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative aspect-[16/9] bg-[#050510] overflow-hidden">
+              <img
+                src={activeLightboxSlide.url}
+                alt={activeLightboxSlide.title}
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-contain animate-bwd-kenburns"
+              />
+              <button
+                type="button"
+                onClick={() => setLightboxIndex(null)}
+                className="absolute top-3 right-3 h-9 w-9 rounded-lg border border-white/20 bg-[#050510]/85 text-white hover:border-[#00E5FF] inline-flex items-center justify-center cursor-pointer"
+                aria-label="Close preview"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 border-t border-white/10 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-mono text-[#00E5FF]">{activeLightboxSlide.subtitle}</p>
+                <p className="text-sm font-display font-semibold text-white">{activeLightboxSlide.title}</p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setLightboxIndex((lightboxIndex - 1 + gallerySlides.length) % gallerySlides.length)
+                  }
+                  className="h-9 px-3 rounded-lg border border-white/15 bg-[#050510] text-xs text-white hover:border-[#00E5FF] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Previous</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex((lightboxIndex + 1) % gallerySlides.length)}
+                  className="h-9 px-3 rounded-lg border border-white/15 bg-[#050510] text-xs text-white hover:border-[#00E5FF] inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <span>Next</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );

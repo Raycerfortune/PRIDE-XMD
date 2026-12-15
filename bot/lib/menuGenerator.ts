@@ -10,7 +10,7 @@ import { commandRegistry } from './commandRegistry.js';
 import { getCommandEmoji } from './commandSummaries.js';
 import { db } from './database.js';
 import { menuStateManager } from './menuStateManager.js';
-import { formatEatDateTime } from './utilities.js';
+import { buildEliteDmFooter, formatEatDateTime } from './utilities.js';
 
 export interface MenuOptions {
   filter?: string;
@@ -104,6 +104,14 @@ export function buildMenuResponse(input?: string | MenuOptions): BuiltMenuResult
       'Type a command to use it.',
       '',
       `Type "${activePrefix}menu" to return to the main categories.`,
+      '',
+      buildEliteDmFooter({
+        botName: settings.botName,
+        ownerName: settings.ownerName,
+        secondaryAdminName: settings.secondaryAdminName,
+        slogan: settings.slogan,
+        variant: 'compact',
+      }),
     ];
 
     return {
@@ -150,8 +158,13 @@ export function buildMenuResponse(input?: string | MenuOptions): BuiltMenuResult
     `◇ *Requester:* ${requester}`,
     `◇ *Navigate:* Reply *1-16* or *${activePrefix}menu <category>*`,
     '━━━━━━━━━━━━━━━━━━━━━━',
-    `${settings.slogan || 'INNOVATE • LEARN • BUILD • DEPLOY.'}`,
-    `👑 POWERED BY ${settings.ownerName} & ${settings.secondaryAdminName || 'DISMAS KE'}.`,
+    buildEliteDmFooter({
+      botName: settings.botName,
+      ownerName: settings.ownerName,
+      secondaryAdminName: settings.secondaryAdminName,
+      slogan: settings.slogan,
+      variant: 'full',
+    }),
   ];
 
   return {

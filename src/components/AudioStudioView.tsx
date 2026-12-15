@@ -135,12 +135,14 @@ export const AudioStudioView: React.FC<Props> = ({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
         <div className="lg:col-span-7 rounded-xl border border-white/10 bg-[#080B20] p-6 flex flex-col justify-between gap-6">
           <div className="flex items-start gap-4">
-            <img
-              src={menuImages[0]?.url || '/src/assets/images/pride_menu_banner_1797099311635.jpg'}
-              alt="BWD-XMD V4 menu banner"
-              referrerPolicy="no-referrer"
-              className="w-20 h-20 rounded-lg object-cover border border-white/15 shrink-0"
-            />
+            <div className="w-20 h-20 rounded-lg overflow-hidden border border-white/15 shrink-0 bg-[#050510]">
+              <img
+                src={menuImages[0]?.url || '/media/menus/bwd_xmd_v4_01.png'}
+                alt="BWD-XMD V4 menu banner"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover animate-bwd-kenburns"
+              />
+            </div>
             <div className="space-y-1">
               <h2 className="text-lg font-display font-semibold text-white">
                 Dynamic Menu Media, Attached Tracks &amp; Video Reels

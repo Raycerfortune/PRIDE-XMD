@@ -459,6 +459,7 @@ export interface PublicSitePayload {
     secondaryAdminName: string;
     secondaryAdminNumber: string;
   };
+  menuImages?: MenuImageAsset[];
   cms: CmsContent;
 }
 

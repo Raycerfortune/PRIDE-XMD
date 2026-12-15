@@ -163,6 +163,13 @@ export async function createBwdXmdApp() {
         secondaryAdminName: settings.secondaryAdminName || 'DISMAS KE',
         secondaryAdminNumber: settings.secondaryAdminNumber || '0701171694',
       },
+      menuImages: menuMediaManager.listImages().map((img) => ({
+        id: img.id,
+        title: img.title,
+        filename: img.filename,
+        url: img.url,
+        source: img.source,
+      })),
       cms,
     });
   });

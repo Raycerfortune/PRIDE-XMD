@@ -11,7 +11,7 @@ import {
   hasPendingDownloadChoice,
   resolvePendingDownloadChoice,
 } from '../lib/smartDownloadEngine.js';
-import { isOwnerPhoneNumber, SlidingRateLimiter } from '../lib/utilities.js';
+import { isOwnerPhoneNumber, SlidingRateLimiter, withEliteDmFooter } from '../lib/utilities.js';
 import { executeCommandText } from './commandHandler.js';
 
 const RANDOM_REACT_EMOJIS = ['⚡', '💜', '💠', '🔥', '✨', '🤖'];
@@ -59,7 +59,11 @@ export async function handleIncomingCall(
       });
       if (call.from && !call.isGroup) {
         await sock.sendMessage(call.from, {
-          text: `◈ *${settings.botName} — CALL GUARD*\nIncoming WhatsApp calls are automatically declined by ${settings.ownerName}'s security settings. Please send a text message instead.`,
+          text: withEliteDmFooter(
+            `◈ *${settings.botName} — CALL GUARD*\nIncoming WhatsApp calls are automatically declined by ${settings.ownerName}'s security settings. Please send a text message instead.`,
+            settings,
+            'compact'
+          ),
         });
       }
     } catch {
@@ -330,7 +334,7 @@ export async function handleIncomingWhatsAppMessage(
         const resolved = await resolvePendingDownloadChoice(remoteJid, senderDigits, Number(lowerText));
         if (resolved && resolved.status === 'downloaded') {
           const r = resolved.result;
-          const cap = [
+          const baseCap = [
             `◈ *BWD-XMD V4 — EXACT SELECTION DELIVERED*`,
             `▣ Title  : ${r.title}`,
             `◇ Creator: ${r.artist}`,
@@ -339,6 +343,7 @@ export async function handleIncomingWhatsAppMessage(
           ]
             .filter(Boolean)
             .join('\n');
+          const cap = !isGroup && remoteJid.endsWith('@s.whatsapp.net') ? withEliteDmFooter(baseCap, settings, 'compact') : baseCap;
           if (r.mediaKind === 'audio') {
             await sock.sendMessage(remoteJid, { text: cap }, { quoted: m });
             await sock.sendMessage(remoteJid, { audio: r.buffer, mimetype: r.mimeType, ptt: false }, { quoted: m });
@@ -449,7 +454,8 @@ export async function handleIncomingWhatsAppMessage(
               }
 
               if (replyMode === 'text' || replyMode === 'both' || !voiceSent) {
-                await sock.sendMessage(remoteJid, { text: decision.answer }, { quoted: m });
+                const dmAnswer = !isGroup ? withEliteDmFooter(decision.answer, settings, 'compact') : decision.answer;
+                await sock.sendMessage(remoteJid, { text: dmAnswer }, { quoted: m });
               }
 
               if (settings.autoTypingEnabled) {
@@ -547,6 +553,9 @@ export async function handleIncomingWhatsAppMessage(
         }
       }
 
+      const isDirectDm = !isGroup && remoteJid.endsWith('@s.whatsapp.net');
+      const replyText = isDirectDm ? withEliteDmFooter(result.text, settings, 'compact') : result.text;
+
       // Deliver native WhatsApp poll, document, video/GIF, image, or text
       if (result.poll) {
         await sock.sendMessage(
@@ -567,7 +576,7 @@ export async function handleIncomingWhatsAppMessage(
             document: result.documentBuffer,
             mimetype: result.documentMime || 'application/octet-stream',
             fileName: result.documentFileName || 'bwd_xmd_file.bin',
-            caption: result.text,
+            caption: replyText,
           },
           { quoted: m }
         );
@@ -582,7 +591,7 @@ export async function handleIncomingWhatsAppMessage(
               document: result.videoBuffer,
               mimetype: videoMime,
               fileName: videoName,
-              caption: result.text,
+              caption: replyText,
             },
             { quoted: m }
           );
@@ -593,7 +602,7 @@ export async function handleIncomingWhatsAppMessage(
               {
                 video: result.videoBuffer,
                 mimetype: videoMime,
-                caption: result.text,
+                caption: replyText,
                 ...(result.gifPlayback ? { gifPlayback: true } : {}),
               },
               { quoted: m }
@@ -605,40 +614,40 @@ export async function handleIncomingWhatsAppMessage(
                 document: result.videoBuffer,
                 mimetype: videoMime,
                 fileName: videoName,
-                caption: result.text,
+                caption: replyText,
               },
               { quoted: m }
             );
           }
         }
       } else if (dmRecipientDpUrl) {
-        if (result.text.length > 980) {
+        if (replyText.length > 980) {
           await sock.sendMessage(
             remoteJid,
             { image: { url: dmRecipientDpUrl }, caption: `⚡ *${settings.botName}* · ${settings.slogan}` },
             { quoted: m }
           );
-          await sock.sendMessage(remoteJid, { text: result.text }, { quoted: m });
+          await sock.sendMessage(remoteJid, { text: replyText }, { quoted: m });
         } else {
           await sock.sendMessage(
             remoteJid,
-            { image: { url: dmRecipientDpUrl }, caption: result.text },
+            { image: { url: dmRecipientDpUrl }, caption: replyText },
             { quoted: m }
           );
         }
       } else if (result.imageFilePath && fs.existsSync(result.imageFilePath)) {
         const imgBuf = fs.readFileSync(result.imageFilePath);
-        if (result.text.length > 980) {
+        if (replyText.length > 980) {
           await sock.sendMessage(
             remoteJid,
             { image: imgBuf, caption: `⚡ *${settings.botName}* · ${settings.slogan}` },
             { quoted: m }
           );
-          await sock.sendMessage(remoteJid, { text: result.text }, { quoted: m });
+          await sock.sendMessage(remoteJid, { text: replyText }, { quoted: m });
         } else {
           await sock.sendMessage(
             remoteJid,
-            { image: imgBuf, caption: result.text },
+            { image: imgBuf, caption: replyText },
             { quoted: m }
           );
         }
@@ -646,38 +655,38 @@ export async function handleIncomingWhatsAppMessage(
         const localImgPath = path.resolve(process.cwd(), result.imageUrl.replace(/^\//, ''));
         if (fs.existsSync(localImgPath)) {
           const imgBuf = fs.readFileSync(localImgPath);
-          if (result.text.length > 980) {
+          if (replyText.length > 980) {
             await sock.sendMessage(
               remoteJid,
               { image: imgBuf, caption: `⚡ *${settings.botName}* · ${settings.slogan}` },
               { quoted: m }
             );
-            await sock.sendMessage(remoteJid, { text: result.text }, { quoted: m });
+            await sock.sendMessage(remoteJid, { text: replyText }, { quoted: m });
           } else {
             await sock.sendMessage(
               remoteJid,
-              { image: imgBuf, caption: result.text },
+              { image: imgBuf, caption: replyText },
               { quoted: m }
             );
           }
         } else {
-          await sock.sendMessage(remoteJid, { text: result.text }, { quoted: m });
+          await sock.sendMessage(remoteJid, { text: replyText }, { quoted: m });
         }
       } else if (result.imageUrl && /^https?:\/\//i.test(result.imageUrl)) {
         await sock.sendMessage(
           remoteJid,
-          { image: { url: result.imageUrl }, caption: result.text },
+          { image: { url: result.imageUrl }, caption: replyText },
           { quoted: m }
         );
       } else if (result.imageDataUrl && /^data:image\/[a-z+]+;base64,/i.test(result.imageDataUrl)) {
         const base64Part = result.imageDataUrl.split(',')[1] || '';
         const buf = Buffer.from(base64Part, 'base64');
-        await sock.sendMessage(remoteJid, { image: buf, caption: result.text }, { quoted: m });
+        await sock.sendMessage(remoteJid, { image: buf, caption: replyText }, { quoted: m });
       } else {
         const mentions = Array.isArray(result.metadata?.mentions)
           ? (result.metadata!.mentions as string[])
           : undefined;
-        await sock.sendMessage(remoteJid, { text: result.text, ...(mentions ? { mentions } : {}) }, { quoted: m });
+        await sock.sendMessage(remoteJid, { text: replyText, ...(mentions ? { mentions } : {}) }, { quoted: m });
       }
 
       // Deliver full downloaded song/audio buffer or voice note directly
@@ -825,16 +834,18 @@ export async function handleDeletedMessagesUpdate(
           : `Anti-delete noticed revocation by +${actor} in ${remoteJid} (message not previously received by live socket).`,
       });
 
+      const isDmChat = !remoteJid.endsWith('@g.us');
       const sendToChat = settings.antiDeleteSendToChat !== false;
       if (sendToChat && recovered.media) {
         const m = recovered.media;
-        const caption = [
+        const rawCaption = [
           `◈ *BWD-XMD ANTI-DELETE RECOVERY*`,
           `▣ Sender: +${actor}`,
           m.caption ? `◇ Caption: ${m.caption}` : recovered.decryptedContent && !recovered.decryptedContent.startsWith('[') ? `◇ Text: ${recovered.decryptedContent}` : '',
         ]
           .filter(Boolean)
           .join('\n');
+        const caption = isDmChat ? withEliteDmFooter(rawCaption, settings, 'compact') : rawCaption;
 
         if (m.mediaType === 'image') {
           await sock.sendMessage(remoteJid, { image: m.buffer, mimetype: m.mimeType, caption });
@@ -858,19 +869,21 @@ export async function handleDeletedMessagesUpdate(
       }
 
       if (sendToChat && recovered.decryptedContent) {
+        const recText = [
+          `◈ *BWD-XMD ANTI-DELETE RECOVERED*`,
+          `▣ Sender: +${actor}`,
+          `◇ Deleted Message:`,
+          recovered.decryptedContent,
+        ].join('\n');
         await sock.sendMessage(remoteJid, {
-          text: [
-            `◈ *BWD-XMD ANTI-DELETE RECOVERED*`,
-            `▣ Sender: +${actor}`,
-            `◇ Deleted Message:`,
-            recovered.decryptedContent,
-          ].join('\n'),
+          text: isDmChat ? withEliteDmFooter(recText, settings, 'compact') : recText,
         });
         continue;
       }
 
+      const noticeText = `◈ *BWD-XMD ANTI-DELETE NOTICE*\nA message from +${actor} was deleted before this bot received its payload.`;
       await sock.sendMessage(remoteJid, {
-        text: `◈ *BWD-XMD ANTI-DELETE NOTICE*\nA message from +${actor} was deleted before this bot received its payload.`,
+        text: isDmChat ? withEliteDmFooter(noticeText, settings, 'compact') : noticeText,
       });
     } catch {
       // ignore anti-delete notification errors
