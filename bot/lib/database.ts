@@ -475,6 +475,13 @@ class BotDatabase {
     return found ? { ...found } : undefined;
   }
 
+  findAccessRequestByName(name: string): AccessApprovalRequest | undefined {
+    const clean = name.trim().toLowerCase();
+    if (!clean) return undefined;
+    const found = (this.data.accessRequests || []).find((r) => r.name.trim().toLowerCase() === clean);
+    return found ? { ...found } : undefined;
+  }
+
   submitAccessRequest(input: {
     name: string;
     phone: string;

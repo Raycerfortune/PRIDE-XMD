@@ -22,6 +22,7 @@ export const AdminsAreaView: React.FC<Props> = ({
   const [phone, setPhone] = useState('');
   const [name, setName] = useState('');
   const [role, setRole] = useState('Bot Admin');
+  const [consolePasscode, setConsolePasscode] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [busyUser, setBusyUser] = useState<string | null>(null);
@@ -42,6 +43,7 @@ export const AdminsAreaView: React.FC<Props> = ({
           phone: phone.trim(),
           name: name.trim() || undefined,
           role: role.trim() || 'Bot Admin',
+          passcode: consolePasscode.trim().length >= 6 ? consolePasscode.trim() : undefined,
         }),
       });
       const data = await res.json();
@@ -51,6 +53,7 @@ export const AdminsAreaView: React.FC<Props> = ({
         setPhone('');
         setName('');
         setRole('Bot Admin');
+        setConsolePasscode('');
         await onRefresh();
       }
     } catch {
@@ -137,12 +140,12 @@ export const AdminsAreaView: React.FC<Props> = ({
 
             {errorMsg && <p className="text-xs text-[#FF00AA]">{errorMsg}</p>}
 
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
               <input
                 type="text"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
-                placeholder="Phone (e.g. 2348012345678)"
+                placeholder="Phone (e.g. 0701171694)"
                 className="h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-xs font-mono text-white placeholder:text-[#C0C0C0]/45 focus:outline-none focus:border-[#00E5FF]"
               />
               <input
@@ -157,6 +160,13 @@ export const AdminsAreaView: React.FC<Props> = ({
                 value={role}
                 onChange={(e) => setRole(e.target.value)}
                 placeholder="Role (e.g. Moderator)"
+                className="h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-xs text-white placeholder:text-[#C0C0C0]/45 focus:outline-none focus:border-[#00E5FF]"
+              />
+              <input
+                type="password"
+                value={consolePasscode}
+                onChange={(e) => setConsolePasscode(e.target.value)}
+                placeholder="Login passcode (opt, 6+)"
                 className="h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-xs text-white placeholder:text-[#C0C0C0]/45 focus:outline-none focus:border-[#00E5FF]"
               />
             </div>

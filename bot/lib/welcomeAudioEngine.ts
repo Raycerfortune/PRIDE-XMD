@@ -367,6 +367,70 @@ export class WelcomeAudioEngine {
     });
     return updated;
   }
+
+  async synthesizeVoiceClipWav(
+    text: string,
+    voiceName: 'Charon' | 'Kore' | 'Puck' | 'Fenrir' | 'Aoede' = 'Charon'
+  ): Promise<{ ok: true; buffer: Buffer; mime: string } | { ok: false; missingApiKey: boolean; error: string }> {
+    const cleanText = text.trim().slice(0, 800);
+    if (!cleanText) {
+      return { ok: false, missingApiKey: false, error: 'Voice script text is required.' };
+    }
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
+      return {
+        ok: false,
+        missingApiKey: true,
+        error:
+          'GEMINI_API_KEY is not configured. Add GEMINI_API_KEY in server environment variables to synthesize server Gemini TTS voice clips, or use Browser Speech Preview and the Web Audio SFX pads.',
+      };
+    }
+
+    try {
+      const ttsClient = new GoogleGenAI({
+        apiKey,
+        apiVersion: 'v1beta',
+        httpOptions: {
+          headers: { 'User-Agent': 'aistudio-build' },
+        },
+      });
+      const response = await ttsClient.models.generateContent({
+        model: 'gemini-3.8-flash-lite-tts',
+        contents: `Speak clearly with crisp broadcast diction:\n\n${cleanText}`,
+        config: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: {
+              prebuiltVoiceConfig: { voiceName },
+            },
+          },
+        },
+      });
+      const parts = response.candidates?.[0]?.content?.parts || [];
+      const audioPart = parts.find((p) => p.inlineData?.data);
+      if (!audioPart?.inlineData?.data) {
+        return { ok: false, missingApiKey: false, error: 'TTS model returned no audio stream.' };
+      }
+      const rawBuf = Buffer.from(audioPart.inlineData.data, 'base64');
+      const rawMime = (audioPart.inlineData.mimeType || '').toLowerCase();
+      if (rawBuf.byteLength < 512) {
+        return { ok: false, missingApiKey: false, error: 'TTS audio output was unexpectedly short.' };
+      }
+      if (rawMime.includes('l16') || rawMime.includes('pcm') || !rawBuf.subarray(0, 4).equals(Buffer.from('RIFF'))) {
+        const rateMatch = /rate=(\d+)/.exec(rawMime);
+        const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+        const header = createWavHeader(rawBuf.byteLength, sampleRate, 1, 16);
+        return { ok: true, buffer: Buffer.concat([header, rawBuf]), mime: 'audio/wav' };
+      }
+      return { ok: true, buffer: rawBuf, mime: 'audio/wav' };
+    } catch (err) {
+      return {
+        ok: false,
+        missingApiKey: false,
+        error: err instanceof Error ? err.message : 'TTS voice synthesis failed.',
+      };
+    }
+  }
 }
 
 export const welcomeAudioEngine = new WelcomeAudioEngine();

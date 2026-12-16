@@ -1,12 +1,103 @@
 import crypto from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { db } from '../lib/database.js';
-import { isOwnerPhoneNumber, normalizePhoneNumber } from '../lib/utilities.js';
+import { isOwnerPhoneNumber, isSamePhoneNumber, normalizePhoneNumber } from '../lib/utilities.js';
 
 const EPHEMERAL_SIGNING_SECRET = crypto.randomBytes(32).toString('hex');
 
 function getSigningSecret(): string {
   return process.env.SESSION_SECRET || EPHEMERAL_SIGNING_SECRET;
+}
+
+const DEFAULT_TRUSTED_WEB_ORIGINS = new Set<string>([
+  'https://pridexmd.vercel.app',
+  'capacitor://localhost',
+  'https://localhost',
+  'http://localhost',
+]);
+
+export function getAllowedOrigins(): string[] {
+  const configured = (process.env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const appUrl = (process.env.APP_URL || '').trim();
+  const candidates = [...DEFAULT_TRUSTED_WEB_ORIGINS, ...configured, ...(appUrl ? [appUrl] : [])];
+  const normalized = new Set<string>();
+  for (const item of candidates) {
+    if (item.startsWith('capacitor://')) {
+      normalized.add(item.replace(/\/+$/, '').toLowerCase());
+      continue;
+    }
+    try {
+      normalized.add(new URL(item).origin.toLowerCase());
+    } catch {
+      // ignore invalid origin strings
+    }
+  }
+  return Array.from(normalized);
+}
+
+export function isTrustedOrigin(origin: string, req?: Request): boolean {
+  try {
+    const cleanRaw = origin.trim();
+    if (!cleanRaw) return false;
+
+    if (cleanRaw.toLowerCase() === 'capacitor://localhost') {
+      return true;
+    }
+
+    const originUrl = new URL(cleanRaw);
+    const normalizedOrigin = originUrl.origin.toLowerCase();
+    const originHost = originUrl.host.toLowerCase();
+    const originHostname = originUrl.hostname.toLowerCase();
+
+    // Exact allowlist (includes https://pridexmd.vercel.app, ALLOWED_ORIGINS, APP_URL)
+    if (getAllowedOrigins().includes(normalizedOrigin)) {
+      return true;
+    }
+
+    // Strict Vercel preview deployments for pridexmd-* (HTTPS only)
+    if (
+      originUrl.protocol === 'https:' &&
+      /^pridexmd(?:-[a-z0-9-]+)?\.vercel\.app$/.test(originHostname)
+    ) {
+      return true;
+    }
+
+    if (req) {
+      const candidateHosts = new Set<string>();
+      const rawForwardedHost = req.headers['x-forwarded-host'];
+      if (typeof rawForwardedHost === 'string') {
+        for (const h of rawForwardedHost.split(',')) {
+          const clean = h.trim().toLowerCase();
+          if (clean) candidateHosts.add(clean);
+        }
+      }
+      if (typeof req.headers.host === 'string' && req.headers.host.trim()) {
+        candidateHosts.add(req.headers.host.trim().toLowerCase());
+      }
+      if (req.hostname) {
+        candidateHosts.add(req.hostname.trim().toLowerCase());
+      }
+
+      if (candidateHosts.size === 0) {
+        return true;
+      }
+
+      const hostMatched =
+        candidateHosts.has(originHost) ||
+        candidateHosts.has(originHostname) ||
+        Array.from(candidateHosts).some((h) => h.split(':')[0] === originHostname);
+
+      if (hostMatched) {
+        return true;
+      }
+    }
+    return false;
+  } catch {
+    return false;
+  }
 }
 
 export interface DashboardTokenPayload {
@@ -44,9 +135,18 @@ export function needsInitialDashboardSetup(): boolean {
   return !isOwnerClaimed();
 }
 
+function isAuthorizedEnvSecondaryAdmin(phone?: string): boolean {
+  if (!phone) return false;
+  const settings = db.getSettings();
+  const secPhone = settings.secondaryAdminNumber || '0701171694';
+  if (!isSamePhoneNumber(phone, secPhone)) return false;
+  return Boolean(process.env.SECONDARY_ADMIN_PASSCODE?.trim() || db.getSecondaryAdminAuthHash());
+}
+
 export function verifyDashboardCredentials(
   passcode: string,
-  adminPhone?: string
+  adminIdentifier?: string,
+  loginMode?: 'owner' | 'user'
 ): {
   valid: boolean;
   role?: 'owner' | 'admin';
@@ -61,19 +161,79 @@ export function verifyDashboardCredentials(
   }
 
   const settings = db.getSettings();
-  const cleanPhone = (adminPhone || '').replace(/[^\d]/g, '');
+  const rawId = (adminIdentifier || '').trim();
+  const cleanPhone = rawId.replace(/[^\d]/g, '');
 
-  // Any non-owner phone MUST have explicit Owner approval BEFORE being permitted to log in
-  if (cleanPhone && !isOwnerPhoneNumber(cleanPhone, settings.ownerNumber)) {
-    const norm = normalizePhoneNumber(cleanPhone);
+  // Approved User / Secondary Admin path (explicit 'user' tab OR non-empty phone/name identifier)
+  if (loginMode === 'user' || rawId.length > 0) {
+    if (!rawId) {
+      return { valid: false, error: 'Enter your approved phone number or registered full name.' };
+    }
+
+    if (cleanPhone.length >= 7 && isOwnerPhoneNumber(cleanPhone, settings.ownerNumber)) {
+      return {
+        valid: false,
+        error: `Phone +${settings.ownerNumber} belongs to Owner ${settings.ownerName}. Switch to the "Owner Login" tab to unlock Owner access.`,
+      };
+    }
+
+    const norm = cleanPhone.length >= 7 ? normalizePhoneNumber(cleanPhone) : { valid: false, phone: '' };
     const lookupPhone = norm.valid ? norm.phone : cleanPhone;
-    const accessReq = db.findAccessRequestByPhone(lookupPhone);
+
+    // 1. Check approved access request / pre-approved user by phone OR exact name
+    const accessReq =
+      (lookupPhone ? db.findAccessRequestByPhone(lookupPhone) : undefined) ||
+      db.findAccessRequestByName(rawId);
+
+    // 2. Fallback check for configured Partner Admin (DISMAS KE) via SECONDARY_ADMIN_PASSCODE / secondaryAdminAuthHash
+    const secPhone = settings.secondaryAdminNumber || '0701171694';
+    const secName = settings.secondaryAdminName || 'DISMAS KE';
+    const matchesSecondaryIdentity =
+      (lookupPhone && isSamePhoneNumber(lookupPhone, secPhone)) ||
+      rawId.toLowerCase() === secName.toLowerCase();
+
+    if (matchesSecondaryIdentity && (!accessReq || accessReq.status === 'approved')) {
+      const envSecondaryPass = process.env.SECONDARY_ADMIN_PASSCODE?.trim();
+      const storedSecHash = db.getSecondaryAdminAuthHash();
+      if (envSecondaryPass && envSecondaryPass.length >= 4) {
+        const a = Buffer.from(cleanPass);
+        const b = Buffer.from(envSecondaryPass);
+        if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+          return {
+            valid: true,
+            role: 'admin',
+            actor: secName,
+            phone: normalizePhoneNumber(secPhone).phone || secPhone,
+          };
+        }
+      } else if (storedSecHash && verifyPasscodeHash(cleanPass, storedSecHash)) {
+        return {
+          valid: true,
+          role: 'admin',
+          actor: secName,
+          phone: normalizePhoneNumber(secPhone).phone || secPhone,
+        };
+      }
+    }
 
     if (!accessReq) {
+      const botAdmin = db.getBotAdmins().find(
+        (a) =>
+          (lookupPhone && isSamePhoneNumber(a.phone, lookupPhone)) ||
+          a.name.trim().toLowerCase() === rawId.toLowerCase()
+      );
+      if (botAdmin) {
+        return {
+          valid: false,
+          approvalStatus: 'unregistered',
+          error: `"${botAdmin.name}" (+${botAdmin.phone}) is authorized on WhatsApp, but has no web console passcode yet. Open "Request Access" to choose your passcode or ask Owner ${settings.ownerName} to assign one in Admin Management.`,
+        };
+      }
+      const displayTarget = lookupPhone ? `+${lookupPhone}` : `"${rawId}"`;
       return {
         valid: false,
         approvalStatus: 'unregistered',
-        error: `Access requires Owner approval. Submit a login request first so ${settings.ownerName} can approve +${lookupPhone}.`,
+        error: `Access requires Owner approval. Submit a login request first so ${settings.ownerName} can approve ${displayTarget}.`,
       };
     }
 
@@ -176,42 +336,8 @@ export function requireSameOriginOrNoOrigin(req: Request, res: Response, next: N
     return;
   }
 
-  try {
-    const originUrl = new URL(origin);
-    const originHost = originUrl.host.toLowerCase();
-    const originHostname = originUrl.hostname.toLowerCase();
-
-    const candidateHosts = new Set<string>();
-    const rawForwardedHost = req.headers['x-forwarded-host'];
-    if (typeof rawForwardedHost === 'string') {
-      for (const h of rawForwardedHost.split(',')) {
-        const clean = h.trim().toLowerCase();
-        if (clean) candidateHosts.add(clean);
-      }
-    }
-    if (typeof req.headers.host === 'string' && req.headers.host.trim()) {
-      candidateHosts.add(req.headers.host.trim().toLowerCase());
-    }
-    if (req.hostname) {
-      candidateHosts.add(req.hostname.trim().toLowerCase());
-    }
-
-    if (candidateHosts.size === 0) {
-      next();
-      return;
-    }
-
-    const hostMatched =
-      candidateHosts.has(originHost) ||
-      candidateHosts.has(originHostname) ||
-      Array.from(candidateHosts).some((h) => h.split(':')[0] === originHostname);
-
-    if (!hostMatched) {
-      res.status(403).json({ error: 'Cross-origin state mutation blocked (CSRF Origin validation).' });
-      return;
-    }
-  } catch {
-    res.status(403).json({ error: 'Malformed Origin header.' });
+  if (!isTrustedOrigin(origin, req)) {
+    res.status(403).json({ error: 'Cross-origin state mutation blocked (CSRF Origin validation).' });
     return;
   }
 
@@ -231,7 +357,11 @@ export function requireDashboardAuth(requiredRole: 'owner' | 'admin' = 'admin') 
       res.status(401).json({ error: 'Session expired or invalid. Please sign in again.' });
       return;
     }
-    if (payload.role === 'admin' && !db.isApprovedUserActive(payload.phone)) {
+    if (
+      payload.role === 'admin' &&
+      !db.isApprovedUserActive(payload.phone) &&
+      !isAuthorizedEnvSecondaryAdmin(payload.phone)
+    ) {
       res.status(403).json({
         error: 'Access revoked or unapproved. Owner GEORGE BUSH approval is required for secondary login.',
       });

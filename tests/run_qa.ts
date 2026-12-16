@@ -952,6 +952,184 @@ async function main(): Promise<void> {
         );
       }
     });
+
+    await runTest('16. Admin Soundboard API, PWA Assets, and Capacitor Android APK Project', async () => {
+      const unauthCat = await fetch(`${baseUrl}/api/soundboard/catalog`);
+      assert.equal(unauthCat.status, 401);
+
+      const catRes = await fetch(`${baseUrl}/api/soundboard/catalog`, {
+        headers: { Authorization: `Bearer ${adminToken}` },
+      });
+      assert.equal(catRes.status, 200);
+      const catBody = (await catRes.json()) as {
+        tracks: unknown[];
+        geminiTtsConfigured: boolean;
+      };
+      assert.equal(catBody.tracks.length, 8, 'Expected 8 audio tracks in soundboard catalog');
+
+      const emptyTts = await fetch(`${baseUrl}/api/soundboard/tts`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${adminToken}`,
+        },
+        body: JSON.stringify({ text: '   ' }),
+      });
+      assert.equal(emptyTts.status, 400);
+
+      const key = process.env.GEMINI_API_KEY;
+      if (!key || key === 'MY_GEMINI_API_KEY') {
+        const ttsRes = await fetch(`${baseUrl}/api/soundboard/tts`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({ text: 'BWD-XMD soundboard test', voiceName: 'Charon' }),
+        });
+        assert.equal(ttsRes.status, 422);
+        const ttsErr = (await ttsRes.json()) as { missingApiKey?: boolean };
+        assert.equal(ttsErr.missingApiKey, true);
+      }
+
+      const requiredPaths = [
+        'capacitor.config.json',
+        'android/app/build.gradle',
+        'android/app/src/main/AndroidManifest.xml',
+        '.github/workflows/android-apk.yml',
+        'public/icon.svg',
+        'public/pwa-192x192.png',
+        'public/pwa-512x512.png',
+        'public/pwa-maskable-512x512.png',
+        'public/apple-touch-icon.png',
+      ];
+      for (const relPath of requiredPaths) {
+        const full = path.resolve(process.cwd(), relPath);
+        assert.ok(fs.existsSync(full), `Expected mobile/PWA asset to exist: ${relPath}`);
+      }
+    });
+
+    await runTest('17. Vercel App Bridge (pridexmd.vercel.app CORS/Origin) & Multi-User Login Fixes', async () => {
+      // 1. vercel.json exists with API/media rewrites to backend
+      const vercelPath = path.resolve(process.cwd(), 'vercel.json');
+      assert.ok(fs.existsSync(vercelPath), 'Expected vercel.json at project root');
+      const vercelCfg = JSON.parse(fs.readFileSync(vercelPath, 'utf-8')) as {
+        rewrites?: Array<{ source: string; destination: string }>;
+      };
+      assert.ok(
+        vercelCfg.rewrites?.some((r) => r.source.includes('/api/')),
+        'Expected /api rewrite rule in vercel.json'
+      );
+
+      // 2. Trusted Vercel origin receives strict CORS preflight headers
+      const corsPre = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'OPTIONS',
+        headers: {
+          Origin: 'https://pridexmd.vercel.app',
+          'Access-Control-Request-Method': 'POST',
+        },
+      });
+      assert.equal(corsPre.status, 204);
+      assert.equal(corsPre.headers.get('access-control-allow-origin'), 'https://pridexmd.vercel.app');
+      assert.equal(corsPre.headers.get('access-control-allow-credentials'), 'true');
+
+      // 3. Untrusted origin receives NO ACAO header and fails CSRF check with 403
+      const untrustedPre = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'OPTIONS',
+        headers: { Origin: 'https://untrusted-attacker.example' },
+      });
+      assert.equal(untrustedPre.status, 204);
+      assert.equal(untrustedPre.headers.get('access-control-allow-origin'), null);
+
+      const untrustedPost = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://untrusted-attacker.example',
+        },
+        body: JSON.stringify({ passcode: 'wrong', loginMode: 'user', adminPhone: '254701171694' }),
+      });
+      assert.equal(untrustedPost.status, 403);
+
+      // 4. Owner adding an admin via 10-Admin Area with console passcode grants immediate login
+      const newUserPhone = '0799887766';
+      const addAdminRes = await fetch(`${baseUrl}/api/admins`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Origin: 'https://pridexmd.vercel.app',
+          Authorization: `Bearer ${ownerToken}`,
+        },
+        body: JSON.stringify({
+          name: 'Dismas QA Partner',
+          phone: newUserPhone,
+          role: 'admin',
+          passcode: 'partner-pass-999',
+        }),
+      });
+      assert.equal(addAdminRes.status, 200);
+      assert.equal(addAdminRes.headers.get('access-control-allow-origin'), 'https://pridexmd.vercel.app');
+
+      // 5. Approved user can sign in with local 07..., +254 07... trunk-zero, AND full name
+      for (const identifier of ['0799887766', '+254 0799 887 766', 'Dismas QA Partner']) {
+        const loginRes = await fetch(`${baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Origin: 'https://pridexmd.vercel.app',
+          },
+          body: JSON.stringify({
+            loginMode: 'user',
+            adminPhone: identifier,
+            passcode: 'partner-pass-999',
+          }),
+        });
+        assert.equal(loginRes.status, 200, `Expected 200 login for identifier "${identifier}"`);
+        const loginBody = (await loginRes.json()) as { role: string; token: string; actor: string };
+        assert.equal(loginBody.role, 'admin');
+        assert.equal(loginBody.actor, 'Dismas QA Partner');
+      }
+
+      // 6. Owner phone on Approved User tab returns clear guidance (401, not generic invalid owner passcode)
+      const ownerOnUserTab = await fetch(`${baseUrl}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          loginMode: 'user',
+          adminPhone: '254768832979',
+          passcode: 'some-passcode',
+        }),
+      });
+      assert.equal(ownerOnUserTab.status, 401);
+      const ownerOnUserErr = (await ownerOnUserTab.json()) as { error: string };
+      assert.match(ownerOnUserErr.error, /Owner Login/i);
+
+      // 7. SECONDARY_ADMIN_PASSCODE env login works and passes post-login requireDashboardAuth('admin')
+      const prevSecPass = process.env.SECONDARY_ADMIN_PASSCODE;
+      process.env.SECONDARY_ADMIN_PASSCODE = 'env-secondary-777';
+      try {
+        const secLogin = await fetch(`${baseUrl}/api/auth/login`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            loginMode: 'user',
+            adminPhone: '+254 0701 171 694',
+            passcode: 'env-secondary-777',
+          }),
+        });
+        assert.equal(secLogin.status, 200);
+        const secBody = (await secLogin.json()) as { token: string; role: string };
+        assert.equal(secBody.role, 'admin');
+
+        const authCheck = await fetch(`${baseUrl}/api/welcome`, {
+          headers: { Authorization: `Bearer ${secBody.token}` },
+        });
+        assert.equal(authCheck.status, 200, 'Secondary admin token must pass requireDashboardAuth');
+      } finally {
+        if (prevSecPass === undefined) delete process.env.SECONDARY_ADMIN_PASSCODE;
+        else process.env.SECONDARY_ADMIN_PASSCODE = prevSecPass;
+      }
+    });
   } finally {
     if (typeof server.closeAllConnections === 'function') {
       server.closeAllConnections();

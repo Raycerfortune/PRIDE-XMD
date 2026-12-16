@@ -3,8 +3,10 @@ import { X } from 'lucide-react';
 import { AuthPanel } from './components/AuthPanel';
 import { AdminDashboardView } from './components/AdminDashboardView';
 import { BootScannerOverlay } from './components/BootScannerOverlay';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { PairingPortalView } from './components/PairingPortalView';
 import { PublicSiteView, type PublicPageId } from './components/PublicSiteView';
+import { PWAInstallButton } from './components/PWAInstallButton';
 import type {
   AudioTrack,
   AuthSession,
@@ -255,6 +257,7 @@ export default function App() {
           </nav>
 
           <div className="shrink-0 flex items-center gap-2.5">
+            <PWAInstallButton />
             <button
               type="button"
               onClick={() => navigatePortal('pair')}
@@ -299,6 +302,8 @@ export default function App() {
           })}
         </div>
       </header>
+
+      <OfflineIndicator />
 
       {/* Main Content */}
       {liveToast && (

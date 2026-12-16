@@ -49,8 +49,10 @@ import {
 import { welcomeAudioEngine } from './bot/lib/welcomeAudioEngine.js';
 import { welcomeService } from './bot/lib/welcomeService.js';
 import {
+  getAllowedOrigins,
   hashPasscode,
   isOwnerClaimed,
+  isTrustedOrigin,
   issueDashboardToken,
   needsInitialDashboardSetup,
   requireDashboardAuth,
@@ -64,11 +66,6 @@ import type { BotSettings, CmsContent, CommandCategory } from './bot/types.js';
 const PORT = Number(process.env.PORT || 3000);
 const AUDIO_DIR = path.resolve(process.cwd(), 'media', 'audio');
 const MENUS_DIR = path.resolve(process.cwd(), 'media', 'menus');
-
-// Rate limiters for public & authentication endpoints
-const authRateLimiter = new SlidingRateLimiter(12, 5 * 60_000);
-const publicPairRateLimiter = new SlidingRateLimiter(6, 10 * 60_000);
-const contactRateLimiter = new SlidingRateLimiter(5, 15 * 60_000);
 
 // Ephemeral monitor tokens scoped strictly to a specific pairing phone on /pair
 const pairingMonitorTokens = new Map<string, { phone: string; exp: number }>();
@@ -115,6 +112,28 @@ export async function createBwdXmdApp() {
   const app = express();
   app.set('trust proxy', 1);
   app.use(express.json({ limit: '25mb' }));
+
+  // Rate limiters for public & authentication endpoints (per app instance)
+  const authRateLimiter = new SlidingRateLimiter(25, 5 * 60_000);
+  const publicPairRateLimiter = new SlidingRateLimiter(10, 10 * 60_000);
+  const contactRateLimiter = new SlidingRateLimiter(5, 15 * 60_000);
+
+  // Strict CORS middleware for trusted web portals (e.g. https://pridexmd.vercel.app) & native WebView
+  app.use(['/api', '/media'], (req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && isTrustedOrigin(origin, req)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+      res.setHeader('Access-Control-Allow-Credentials', 'true');
+      res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+      res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Requested-With');
+    }
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
 
   // CSRF Origin protection on all state-changing API routes
   app.use('/api', (req, res, next) => {
@@ -513,8 +532,8 @@ export async function createBwdXmdApp() {
       res.status(429).json({ error: `Too many sign-in attempts. Wait ${rate.retryAfterSec}s.` });
       return;
     }
-    const body = req.body as { passcode?: string; adminPhone?: string };
-    const check = verifyDashboardCredentials(body.passcode || '', body.adminPhone);
+    const body = req.body as { passcode?: string; adminPhone?: string; loginMode?: 'owner' | 'user' };
+    const check = verifyDashboardCredentials(body.passcode || '', body.adminPhone, body.loginMode);
     if (!check.valid || !check.role || !check.actor) {
       db.addLog({
         level: 'warn',
@@ -878,7 +897,7 @@ export async function createBwdXmdApp() {
   });
 
   app.post('/api/admins', requireDashboardAuth('owner'), (req: AuthenticatedRequest, res) => {
-    const body = req.body as { phone?: string; name?: string; role?: string };
+    const body = req.body as { phone?: string; name?: string; role?: string; passcode?: string };
     if (!body.phone) {
       res.status(400).json({ error: 'Phone number is required.' });
       return;
@@ -888,8 +907,22 @@ export async function createBwdXmdApp() {
       res.status(400).json({ error: result.error || 'Could not add admin.' });
       return;
     }
+    const cleanPass = (body.passcode || '').trim();
+    if (cleanPass.length >= 6 && result.admin) {
+      db.upsertApprovedAccess({
+        name: result.admin.name,
+        phone: result.admin.phone,
+        passcodeHash: hashPasscode(cleanPass),
+        reviewer: req.dashboardAuth?.actor || 'owner',
+      });
+    }
     db.addAuditLog(req.dashboardAuth?.actor || 'owner', 'ADMIN_ADD', result.admin?.phone || body.phone, result.admin?.name);
-    res.json({ admin: result.admin, admins: db.getBotAdmins(), maxAdmins: db.getSettings().maxBotAdmins || 10 });
+    res.json({
+      admin: result.admin,
+      admins: db.getBotAdmins(),
+      maxAdmins: db.getSettings().maxBotAdmins || 10,
+      consoleLoginApproved: cleanPass.length >= 6,
+    });
   });
 
   app.delete('/api/admins/:phone', requireDashboardAuth('owner'), (req: AuthenticatedRequest, res) => {
@@ -1476,6 +1509,50 @@ export async function createBwdXmdApp() {
     });
   });
 
+  app.get('/api/soundboard/catalog', requireDashboardAuth('admin'), (_req, res) => {
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
+    const geminiTtsConfigured = Boolean(apiKey && apiKey !== 'MY_GEMINI_API_KEY');
+    const preview = welcomeService.getPreview();
+    res.json({
+      geminiTtsConfigured,
+      welcomeAudioReady: preview.audioReady,
+      welcomeAudioFilename: preview.audioFilename,
+      welcomeDurationSec: preview.audioDurationSec,
+      tracks: audioManager.listAvailableTracks(),
+    });
+  });
+
+  app.post('/api/soundboard/tts', requireDashboardAuth('admin'), async (req: AuthenticatedRequest, res) => {
+    const body = req.body as { text?: string; voiceName?: string };
+    const text = (body.text || '').trim();
+    if (!text) {
+      res.status(400).json({ error: 'Voice script text is required.' });
+      return;
+    }
+    const allowedVoices = ['Charon', 'Kore', 'Puck', 'Fenrir', 'Aoede'] as const;
+    const voiceName = allowedVoices.includes(body.voiceName as (typeof allowedVoices)[number])
+      ? (body.voiceName as (typeof allowedVoices)[number])
+      : 'Charon';
+
+    const result = await welcomeAudioEngine.synthesizeVoiceClipWav(text, voiceName);
+    if (!result.ok) {
+      res.status(result.missingApiKey ? 422 : 500).json({
+        error: result.error,
+        missingApiKey: result.missingApiKey,
+      });
+      return;
+    }
+    const url = storeConsoleMedia(result.buffer, result.mime, `bwd_voice_${voiceName.toLowerCase()}.wav`);
+    db.addAuditLog(req.dashboardAuth?.actor || 'admin', 'SOUNDBOARD_TTS', `${voiceName} (${result.buffer.byteLength} B)`);
+    res.json({
+      ok: true,
+      url,
+      mime: result.mime,
+      voiceName,
+      sizeBytes: result.buffer.byteLength,
+    });
+  });
+
   app.patch('/api/media/library', requireDashboardAuth('admin'), (req: AuthenticatedRequest, res) => {
     const body = req.body as { activeRegion?: MediaRegion | 'all'; activeSeason?: MediaSeason };
     const patch: Partial<BotSettings> = {};
@@ -1578,6 +1655,8 @@ export async function createBwdXmdApp() {
       welcomeMediaDir: process.env.WELCOME_MEDIA_DIR || 'media/welcome',
       whatsappCloudApiConfigured: Boolean(process.env.WHATSAPP_CLOUD_TOKEN && process.env.WHATSAPP_PHONE_NUMBER_ID),
       redisConfigured: Boolean(process.env.REDIS_URL),
+      vercelPortalUrl: 'https://pridexmd.vercel.app',
+      trustedOriginsCount: getAllowedOrigins().length,
     });
   });
 

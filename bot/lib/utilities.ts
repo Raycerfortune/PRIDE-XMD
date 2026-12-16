@@ -5,7 +5,10 @@ export function normalizePhoneNumber(raw: string): { valid: boolean; phone: stri
   if (!trimmed) {
     return { valid: false, phone: '', error: 'Phone number cannot be empty.' };
   }
-  const digits = trimmed.replace(/[^\d]/g, '').replace(/^00/, '');
+  let digits = trimmed.replace(/[^\d]/g, '').replace(/^00/, '');
+  if (/^2540[17]\d{8}$/.test(digits)) {
+    digits = `254${digits.slice(4)}`;
+  }
   if (digits.length < 7 || digits.length > 15) {
     return {
       valid: false,
@@ -19,13 +22,21 @@ export function normalizePhoneNumber(raw: string): { valid: boolean; phone: stri
   return { valid: true, phone: digits };
 }
 
+function canonicalPhoneTail(raw: string): string {
+  let digits = (raw || '').replace(/[^\d]/g, '').replace(/^00/, '');
+  if (/^2540[17]\d{8}$/.test(digits)) {
+    digits = `254${digits.slice(4)}`;
+  }
+  return digits.replace(/^0+/, '');
+}
+
 export function isSamePhoneNumber(a: string, b: string): boolean {
   const senderDigits = (a || '').replace(/[^\d]/g, '');
   const targetDigits = (b || '').replace(/[^\d]/g, '');
   if (!senderDigits || !targetDigits) return false;
   if (senderDigits === targetDigits) return true;
-  const senderTail = senderDigits.replace(/^0+/, '');
-  const targetTail = targetDigits.replace(/^0+/, '');
+  const senderTail = canonicalPhoneTail(senderDigits);
+  const targetTail = canonicalPhoneTail(targetDigits);
   return (
     senderTail.length >= 9 &&
     targetTail.length >= 9 &&

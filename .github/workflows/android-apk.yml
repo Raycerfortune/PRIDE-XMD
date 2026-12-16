@@ -1,0 +1,77 @@
+name: Build Android APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'Live BWD-XMD server URL embedded inside the Android APK'
+        required: false
+        default: 'https://ais-pre-7cxqjsrlsrqlil6uqtiero-774742342692.europe-west1.run.app'
+  push:
+    branches: [main, master]
+    paths:
+      - 'src/**'
+      - 'public/**'
+      - 'android/**'
+      - 'capacitor.config.json'
+      - 'package.json'
+      - '.github/workflows/android-apk.yml'
+
+jobs:
+  build-android-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install npm dependencies
+        run: npm install
+
+      - name: Configure Capacitor Server URL
+        env:
+          INPUT_URL: ${{ github.event.inputs.server_url }}
+        run: |
+          if [ -n "$INPUT_URL" ]; then
+            node -e "
+              const fs = require('fs');
+              const cfg = JSON.parse(fs.readFileSync('capacitor.config.json', 'utf8'));
+              cfg.server = cfg.server || {};
+              cfg.server.url = process.env.INPUT_URL;
+              fs.writeFileSync('capacitor.config.json', JSON.stringify(cfg, null, 2) + '\n');
+            "
+          fi
+
+      - name: Build Web Bundle & Sync Capacitor Android
+        run: npm run cap:sync
+
+      - name: Compile Android Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Rename Output APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk bwd-xmd-v4-debug.apk
+
+      - name: Upload BWD-XMD V4 Android APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: bwd-xmd-v4-android-apk
+          path: bwd-xmd-v4-debug.apk
+          retention-days: 30

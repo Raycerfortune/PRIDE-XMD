@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, KeyRound, Loader2, Lock, ShieldCheck, UserPlus } from 'lucide-react';
+import { CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Lock, ShieldCheck, UserPlus } from 'lucide-react';
 import type { AuthSession } from '../types';
 
 interface Props {
@@ -19,6 +19,8 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
   const [passcode, setPasscode] = useState('');
   const [confirmPasscode, setConfirmPasscode] = useState('');
   const [adminPhone, setAdminPhone] = useState('');
+  const [showPasscode, setShowPasscode] = useState(false);
+  const [approvalStatus, setApprovalStatus] = useState<string | null>(null);
 
   // Access request form state
   const [reqName, setReqName] = useState('');
@@ -53,6 +55,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
   async function handleSetup(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setApprovalStatus(null);
     if (passcode.trim().length < 6) {
       setError('Owner passcode must be at least 6 characters.');
       return;
@@ -84,8 +87,9 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    setApprovalStatus(null);
     if (activeTab === 'user' && !adminPhone.trim()) {
-      setError('Enter your registered phone number to sign in as an approved user.');
+      setError('Enter your registered phone number or full name to sign in.');
       return;
     }
     if (!passcode.trim()) {
@@ -99,12 +103,14 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           passcode: passcode.trim(),
+          loginMode: activeTab === 'user' ? 'user' : 'owner',
           adminPhone: activeTab === 'user' ? adminPhone.trim() : undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
         setError(data.error || 'Invalid credentials.');
+        if (data.approvalStatus) setApprovalStatus(data.approvalStatus);
         return;
       }
       onAuthenticated({ token: data.token, role: data.role, actor: data.actor, phone: data.phone });
@@ -119,6 +125,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
     e.preventDefault();
     setError(null);
     setReqStatusMsg(null);
+    setApprovalStatus(null);
     if (reqName.trim().length < 2) {
       setError('Enter your full name (at least 2 characters).');
       return;
@@ -180,7 +187,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
       if (data.status === 'none') {
         setReqStatusMsg('No access request found for this phone number.');
       } else if (data.status === 'approved') {
-        setReqStatusMsg(`Approved for ${data.name}. Switch to "Approved User Login" to sign in.`);
+        setReqStatusMsg(`Approved for ${data.name}. Switch to "Approved User" to sign in.`);
       } else if (data.status === 'pending') {
         setReqStatusMsg(`Pending approval by ${ownerName} for ${data.name}.`);
       } else {
@@ -216,8 +223,8 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
           </h1>
           <p className="text-xs text-[#C0C0C0]/80 leading-relaxed">
             {needsSetup
-              ? `Single-user permanent Owner lock for ${ownerName} (0768832979). Once claimed, nobody else can register or overwrite Owner access.`
-              : `Owner access is permanently locked to ${ownerName}. Additional users can only sign in after explicit Owner approval.`}
+              ? `Single-user permanent Owner lock for ${ownerName} (0768832979). Once claimed, additional users can request and be approved for console access.`
+              : `Owner access is permanently locked to ${ownerName}. Additional users can sign in under "Approved User" once approved.`}
           </p>
         </div>
       </div>
@@ -230,6 +237,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
               setActiveTab('owner');
               setError(null);
               setReqStatusMsg(null);
+              setApprovalStatus(null);
             }}
             className={`py-2 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
               activeTab === 'owner'
@@ -245,6 +253,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
               setActiveTab('user');
               setError(null);
               setReqStatusMsg(null);
+              setApprovalStatus(null);
             }}
             className={`py-2 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
               activeTab === 'user'
@@ -260,6 +269,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
               setActiveTab('request');
               setError(null);
               setReqStatusMsg(null);
+              setApprovalStatus(null);
             }}
             className={`py-2 px-2 rounded-md text-[11px] font-semibold transition-colors cursor-pointer ${
               activeTab === 'request'
@@ -273,8 +283,26 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
       )}
 
       {error && (
-        <div className="p-3 rounded-lg border border-[#FF00AA]/40 bg-[#FF00AA]/10 text-xs text-[#FFD6EC]">
-          {error}
+        <div className="p-3 rounded-lg border border-[#FF00AA]/40 bg-[#FF00AA]/10 text-xs text-[#FFD6EC] space-y-2">
+          <p>{error}</p>
+          {approvalStatus === 'unregistered' && activeTab === 'user' && (
+            <button
+              type="button"
+              onClick={() => {
+                if (/^\+?\d{7,15}$/.test(adminPhone.replace(/[\s-]/g, ''))) {
+                  setReqPhone(adminPhone.trim());
+                } else if (adminPhone.trim().length >= 2) {
+                  setReqName(adminPhone.trim());
+                }
+                setActiveTab('request');
+                setError(null);
+                setApprovalStatus(null);
+              }}
+              className="px-2.5 py-1 rounded bg-[#00E5FF] text-[#050510] font-semibold text-[11px] cursor-pointer"
+            >
+              Submit Access Request Now
+            </button>
+          )}
         </div>
       )}
 
@@ -297,7 +325,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
           <label className="block space-y-1.5">
             <span className="text-xs text-[#C0C0C0]">Owner Passcode (min 6 chars)</span>
             <input
-              type="password"
+              type={showPasscode ? 'text' : 'password'}
               value={passcode}
               onChange={(e) => setPasscode(e.target.value)}
               placeholder="Create your permanent Owner passcode..."
@@ -308,7 +336,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
           <label className="block space-y-1.5">
             <span className="text-xs text-[#C0C0C0]">Confirm Owner Passcode</span>
             <input
-              type="password"
+              type={showPasscode ? 'text' : 'password'}
               value={confirmPasscode}
               onChange={(e) => setConfirmPasscode(e.target.value)}
               placeholder="Re-enter Owner passcode..."
@@ -364,7 +392,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
             <label className="block space-y-1">
               <span className="text-xs text-[#C0C0C0]">Personal Passcode</span>
               <input
-                type="password"
+                type={showPasscode ? 'text' : 'password'}
                 value={reqPasscode}
                 onChange={(e) => setReqPasscode(e.target.value)}
                 placeholder="Min 6 chars"
@@ -374,7 +402,7 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
             <label className="block space-y-1">
               <span className="text-xs text-[#C0C0C0]">Confirm</span>
               <input
-                type="password"
+                type={showPasscode ? 'text' : 'password'}
                 value={reqConfirmPasscode}
                 onChange={(e) => setReqConfirmPasscode(e.target.value)}
                 placeholder="Repeat passcode"
@@ -416,12 +444,12 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
             </div>
           ) : (
             <label className="block space-y-1.5">
-              <span className="text-xs text-[#C0C0C0]">Approved User Phone Number</span>
+              <span className="text-xs text-[#C0C0C0]">Approved Phone Number or Registered Name</span>
               <input
                 type="text"
                 value={adminPhone}
                 onChange={(e) => setAdminPhone(e.target.value)}
-                placeholder="e.g. 0701171694"
+                placeholder="e.g. 0701171694 or DISMAS KE"
                 className="w-full h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-xs font-mono text-white placeholder:text-[#C0C0C0]/40 focus:outline-none focus:border-[#00E5FF]"
               />
             </label>
@@ -431,13 +459,23 @@ export const AuthPanel: React.FC<Props> = ({ onAuthenticated }) => {
             <span className="text-xs text-[#C0C0C0]">
               {activeTab === 'owner' ? 'Owner Passcode' : 'Your Approved Passcode'}
             </span>
-            <input
-              type="password"
-              value={passcode}
-              onChange={(e) => setPasscode(e.target.value)}
-              placeholder="Enter passcode..."
-              className="w-full h-10 px-3 rounded-lg bg-[#050510] border border-white/15 text-xs text-white placeholder:text-[#C0C0C0]/40 focus:outline-none focus:border-[#00E5FF]"
-            />
+            <div className="relative">
+              <input
+                type={showPasscode ? 'text' : 'password'}
+                value={passcode}
+                onChange={(e) => setPasscode(e.target.value)}
+                placeholder="Enter passcode..."
+                className="w-full h-10 pl-3 pr-10 rounded-lg bg-[#050510] border border-white/15 text-xs text-white placeholder:text-[#C0C0C0]/40 focus:outline-none focus:border-[#00E5FF]"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPasscode((prev) => !prev)}
+                aria-label={showPasscode ? 'Hide passcode' : 'Show passcode'}
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#C0C0C0]/70 hover:text-white cursor-pointer"
+              >
+                {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </label>
 
           <button

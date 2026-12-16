@@ -1,0 +1,13 @@
+{
+	"appId": "com.bwdxmd.v4",
+	"appName": "BWD-XMD V4",
+	"webDir": "dist",
+	"android": {
+		"backgroundColor": "#050510",
+		"allowMixedContent": false
+	},
+	"server": {
+		"androidScheme": "https",
+		"url": "https://ais-pre-7cxqjsrlsrqlil6uqtiero-774742342692.europe-west1.run.app"
+	}
+}

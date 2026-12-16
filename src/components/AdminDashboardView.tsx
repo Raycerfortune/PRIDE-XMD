@@ -37,6 +37,7 @@ import { DownloadTelemetryView, type DownloadTelemetryPayload } from './Download
 import { LiveConsoleView } from './LiveConsoleView';
 import { PairingFleetView } from './PairingFleetView';
 import { SettingsView } from './SettingsView';
+import { SoundEffectsPlayerWidget } from './SoundEffectsPlayerWidget';
 import { SystemAdminView } from './SystemAdminView';
 import type {
   AccessApprovalRequestView,
@@ -188,6 +189,7 @@ export const AdminDashboardView: React.FC<Props> = ({
 }) => {
   const [section, setSection] = useState<AdminSectionId>('overview');
   const [openBulkModal, setOpenBulkModal] = useState(false);
+  const [showSoundDock, setShowSoundDock] = useState(false);
   const [consoleSeedCmd, setConsoleSeedCmd] = useState<string | undefined>(undefined);
   const [commandSubView, setCommandSubView] = useState<'catalog' | 'custom' | 'console'>('catalog');
 
@@ -837,10 +839,38 @@ export const AdminDashboardView: React.FC<Props> = ({
               );
             })}
           </nav>
+
+          <div className="pt-3 border-t border-white/10">
+            <button
+              type="button"
+              onClick={() => setShowSoundDock((prev) => !prev)}
+              className={`w-full px-3 py-2 rounded-lg text-xs font-medium flex items-center justify-between gap-2 border transition-colors cursor-pointer ${
+                showSoundDock
+                  ? 'border-[#00E5FF] bg-[#00E5FF]/15 text-[#00E5FF]'
+                  : 'border-white/15 bg-[#050510] text-[#E6ECF5] hover:border-[#00E5FF]/50'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <Volume2 className="w-3.5 h-3.5 text-[#00E5FF]" />
+                <span>SFX &amp; Voice Player</span>
+              </span>
+              <span className="font-mono text-[10px] uppercase">{showSoundDock ? 'Open' : 'Audition'}</span>
+            </button>
+          </div>
         </aside>
 
         {/* Main Panel */}
         <div className="lg:col-span-9 space-y-6">
+          {showSoundDock && section !== 'overview' && (
+            <SoundEffectsPlayerWidget
+              authToken={auth.token}
+              tracks={tracks}
+              welcome={welcome}
+              compact
+              onClose={() => setShowSoundDock(false)}
+            />
+          )}
+
           {(busyMsg || errorMsg) && (
             <div
               className={`rounded-lg border px-4 py-3 text-xs ${
@@ -962,6 +992,12 @@ export const AdminDashboardView: React.FC<Props> = ({
                   </div>
                 </div>
               </div>
+
+              <SoundEffectsPlayerWidget
+                authToken={auth.token}
+                tracks={tracks}
+                welcome={welcome}
+              />
             </div>
           )}
 
@@ -2330,6 +2366,43 @@ export const AdminDashboardView: React.FC<Props> = ({
                     )}
                   </div>
                 </div>
+              </div>
+
+              <div className="rounded-xl border border-[#39FF14]/25 bg-[#080B20] p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="text-base font-display font-semibold text-white">
+                      Android APK &amp; Mobile App Packaging
+                    </h3>
+                    <p className="text-xs text-[#C0C0C0]/80 mt-0.5">
+                      Capacitor Android Gradle project and Progressive Web App manifest are pre-configured for <span className="font-mono text-[#00E5FF]">com.bwdxmd.v4</span> (v4.0.0).
+                    </p>
+                  </div>
+                  <span className="px-2.5 py-1 rounded bg-[#39FF14]/15 border border-[#39FF14]/35 text-[11px] font-mono text-[#39FF14]">
+                    ANDROID PROJECT READY
+                  </span>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 text-xs font-mono">
+                  <div className="p-3 rounded-lg bg-[#050510] border border-white/10 space-y-1">
+                    <span className="text-[#C0C0C0]/70 block">Android Package ID</span>
+                    <span className="text-[#00E5FF] block">com.bwdxmd.v4</span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[#050510] border border-white/10 space-y-1">
+                    <span className="text-[#C0C0C0]/70 block">Vercel Portal Origin</span>
+                    <span className="text-[#39FF14] block">pridexmd.vercel.app</span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[#050510] border border-white/10 space-y-1">
+                    <span className="text-[#C0C0C0]/70 block">GitHub Actions APK CI</span>
+                    <span className="text-white block truncate">.github/workflows/android-apk.yml</span>
+                  </div>
+                  <div className="p-3 rounded-lg bg-[#050510] border border-white/10 space-y-1">
+                    <span className="text-[#C0C0C0]/70 block">Local / CI Gradle Command</span>
+                    <span className="text-[#39FF14] block">npm run android:apk:debug</span>
+                  </div>
+                </div>
+                <p className="text-xs text-[#C0C0C0]/85 leading-relaxed">
+                  Cross-origin API &amp; login requests from <strong className="text-white">https://pridexmd.vercel.app</strong> and <span className="font-mono text-white">vercel.json</span> backend rewrites are enabled automatically. Trigger <strong className="text-white">Build Android APK</strong> in GitHub Actions to compile <span className="font-mono text-white">bwd-xmd-v4-debug.apk</span>.
+                </p>
               </div>
             </div>
           )}
